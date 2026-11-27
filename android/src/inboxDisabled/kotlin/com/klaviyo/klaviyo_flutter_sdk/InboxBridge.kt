@@ -48,6 +48,13 @@ internal object InboxBridge {
         onResult: (InboxBridgeResult<Int>) -> Unit,
     ) = onResult(unavailable)
 
+    /** @see updateMessageState, which reports the same unavailable result */
+    fun updateMessageStatesByIds(
+        state: String,
+        messageIds: List<String>,
+        onResult: (InboxBridgeResult<Int>) -> Unit,
+    ) = onResult(unavailable)
+
     /** @see KlaviyoInbox.clearAll */
     fun clearAll(onResult: (InboxBridgeResult<Int>) -> Unit) = onResult(unavailable)
 
