@@ -52,6 +52,18 @@ class KlaviyoFlutterSdkPluginInboxTest {
     }
 
     @Test
+    fun `fetchInboxPage accepts a 64-bit page size`() {
+        // Flutter decodes an int beyond Int range as a Long; it must not fail the cast.
+        plugin.onMethodCall(
+            MethodCall("fetchInboxPage", mapOf("pageSize" to 2147483648L)),
+            result,
+        )
+
+        verify(exactly = 1) { result.error(InboxErrorCodes.UNAVAILABLE, any(), null) }
+        confirmVerified(result)
+    }
+
+    @Test
     fun `fetchInboxPage forwards a cursor without inspecting it`() {
         // The cursor is opaque; the plugin must pass it straight through.
         plugin.onMethodCall(
