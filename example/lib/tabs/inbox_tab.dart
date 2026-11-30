@@ -22,7 +22,7 @@ class InboxTab extends StatefulWidget {
   State<InboxTab> createState() => _InboxTabState();
 }
 
-class _InboxTabState extends State<InboxTab> {
+class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
   late final InboxController _controller;
   late final InboxApi _api;
   bool _diagnosticsExpanded = false;
@@ -33,7 +33,15 @@ class _InboxTabState extends State<InboxTab> {
     super.initState();
     _api = widget.api ?? InboxApi.fromSdk(KlaviyoSDK());
     _controller = InboxController(api: _api)..addListener(_onChanged);
+    WidgetsBinding.instance.addObserver(this);
     _controller.start();
+  }
+
+  /// Changes made while the app was suspended are not replayed, so read again
+  /// on resume.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _controller.refresh();
   }
 
   void _onChanged() {
@@ -42,6 +50,7 @@ class _InboxTabState extends State<InboxTab> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller
       ..removeListener(_onChanged)
       ..dispose();
@@ -96,6 +105,9 @@ class _InboxTabState extends State<InboxTab> {
       body: RefreshIndicator(
         onRefresh: _controller.refresh,
         child: ListView(
+          // Scrollable even when the content fits, so pull-to-refresh works on
+          // an empty inbox.
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
             _summaryCard(context),
             _filters(context),

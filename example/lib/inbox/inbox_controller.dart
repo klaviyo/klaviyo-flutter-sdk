@@ -36,6 +36,11 @@ class InboxController extends ChangeNotifier {
   bool _hasLoaded = false;
   bool _isLoading = false;
   bool _isRefreshing = false;
+
+  /// A change signal arrived while a refresh was running, so one more refresh
+  /// is owed when it completes.
+  bool _refreshAgain = false;
+  bool _disposed = false;
   String? _errorMessage;
   String? _stateNotice;
   int _unreadCount = 0;
@@ -85,9 +90,14 @@ class InboxController extends ChangeNotifier {
     _changes ??= _api.onInboxChanged().listen((_) {
       _changeSignalCount += 1;
       _lastChangeAt = DateTime.now();
-      // The signal carries no data, so re-read what is on screen. A refresh
-      // while one is running is skipped: the running one will see the change.
-      if (!_isRefreshing) refresh();
+      // The signal carries no data, so re-read what is on screen. A signal
+      // during a refresh is deferred until that refresh completes: the running
+      // one may already have read past the change.
+      if (_isRefreshing) {
+        _refreshAgain = true;
+      } else {
+        refresh();
+      }
     });
     await refresh();
   }
@@ -108,7 +118,13 @@ class InboxController extends ChangeNotifier {
     return Future.wait([
       _fetchFirstPage(),
       _fetchUnreadCount(),
-    ]).whenComplete(() => _isRefreshing = false);
+    ]).whenComplete(() {
+      _isRefreshing = false;
+      if (_refreshAgain && !_disposed) {
+        _refreshAgain = false;
+        refresh();
+      }
+    });
   }
 
   /// Fetches the first page, replacing every page on screen.
@@ -160,7 +176,7 @@ class InboxController extends ChangeNotifier {
     } catch (error) {
       notice = 'Failed: ${describe(error)}';
     }
-    if (request != _latestStateRequest) return;
+    if (request != _latestStateRequest || _disposed) return;
     _stateNotice = notice;
     notifyListeners();
     await Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
@@ -246,8 +262,16 @@ class InboxController extends ChangeNotifier {
     return error.toString();
   }
 
+  /// A read or update still in flight when the tab closes completes after
+  /// dispose; notifying then would assert, so it is dropped.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _changes?.cancel();
     super.dispose();
   }

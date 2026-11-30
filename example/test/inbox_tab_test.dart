@@ -25,6 +25,9 @@ class _FakeInboxApi {
   int countCalls = 0;
   final List<(String, InboxMessageState)> stateCalls = [];
   bool? lastUpdateResult;
+
+  /// When set, a page read waits on it, so a test can hold a fetch open.
+  Completer<void>? fetchGate;
   final _changes = StreamController<void>.broadcast();
 
   InboxApi build() => InboxApi(
@@ -36,6 +39,7 @@ class _FakeInboxApi {
           required InboxArchiveFilter archiveFilter,
         }) async {
           fetchCalls++;
+          await fetchGate?.future;
           final error = fetchError;
           if (error != null) throw error;
           return InboxPage(messages: messages, nextCursor: null);
@@ -275,6 +279,72 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a change during a refresh is read once that refresh ends', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+    expect(fake.fetchCalls, 1);
+
+    fake.fetchGate = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('inbox_refresh_button')));
+    await tester.pump();
+    expect(fake.fetchCalls, 2);
+
+    fake.emitChange();
+    await tester.pump();
+    // Still the one refresh in flight: the signal is deferred, not dropped.
+    expect(fake.fetchCalls, 2);
+
+    final gate = fake.fetchGate!;
+    fake.fetchGate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(fake.fetchCalls, 3);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a read that finishes after the tab closes does not throw', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    fake.fetchGate = Completer<void>();
+    await tester.pumpWidget(MaterialApp(home: InboxTab(api: fake.build())));
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox());
+    fake.fetchGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    await fake.close();
+  });
+
+  testWidgets('reads again when the app resumes', (tester) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+    expect(fake.fetchCalls, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(fake.fetchCalls, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(fake.fetchCalls, 2);
 
     await tester.pumpWidget(const SizedBox());
     await fake.close();
