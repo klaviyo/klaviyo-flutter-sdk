@@ -30,9 +30,8 @@ done < <(grep -nE "^[[:space:]]*s\.dependency[[:space:](]+['\"]Klaviyo[A-Za-z]*[
 if [ -f "$root/$package" ]; then
   # Anchor on the klaviyo-swift-sdk .package(...) declaration itself. Matching
   # any line that mentions the package name would also catch a target's
-  # conditional product dependency (`.product(name: "KlaviyoInbox", package:
-  # "klaviyo-swift-sdk")`), which carries no version requirement of its own and
-  # comes first in the manifest.
+  # `.product(name: ..., package: "klaviyo-swift-sdk")` dependency, which carries
+  # no version requirement of its own.
   swift_pin=$(awk '/klaviyo-swift-sdk/ && !/\.product\(/ { grab = 1 } grab { print; if (/\)/) exit }' \
     "$root/$package" | tr -d '\n')
   if [ -z "$swift_pin" ]; then
