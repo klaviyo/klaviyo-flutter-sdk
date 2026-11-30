@@ -647,9 +647,12 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
         let wasPrimary = primarySink?.owner == owner
         engineSinks.removeAll { $0.owner == owner }
         guard wasPrimary else { return }
-        // Nothing is left to deliver to, so stop forwarding native inbox changes
-        // rather than looping them into a sink nobody reads.
-        cancelInboxChanges()
+        // Stop forwarding native inbox changes once nothing is left to deliver
+        // to. While another engine still listens it becomes the primary, and
+        // the subscription follows `eventSink` to it.
+        if engineSinks.isEmpty {
+            cancelInboxChanges()
+        }
         // The Dart side keeps a permanent auth-event listener, so this fires at
         // engine teardown. Give parity with Android's onDetachedFromEngine:
         // unregister the auth-token provider and fail any in-flight requests
