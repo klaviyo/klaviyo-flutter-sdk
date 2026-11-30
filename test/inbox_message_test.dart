@@ -331,6 +331,13 @@ void main() {
         isNull,
       );
     });
+
+    test('returns null for an optional field of the wrong type', () {
+      expect(
+        InboxMessage.tryFromMap(fullMessageMap()..['title'] = 42),
+        isNull,
+      );
+    });
   });
 
   group('InboxMessageState', () {

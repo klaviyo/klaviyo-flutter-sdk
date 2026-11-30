@@ -174,6 +174,10 @@ class InboxMessage {
       return InboxMessage.fromMap(map);
     } on ArgumentError {
       return null;
+    } on TypeError {
+      // A field of the wrong type, such as `title: 42`, fails a cast in
+      // [fromMap] rather than raising an ArgumentError.
+      return null;
     }
   }
 

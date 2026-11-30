@@ -787,7 +787,8 @@ class KlaviyoSDK {
   /// One page of the Mobile Inbox, newest first.
   ///
   /// Pages are per-company: reads cover the company this session was
-  /// initialized with, and a page is empty before [initialize].
+  /// initialized with, so [initialize] must complete first; before that this
+  /// throws a [KlaviyoException] rather than returning an empty page.
   ///
   /// [pageSize] is clamped by the native SDKs to 1 through 100; the default is
   /// 20. Pass a previous page's [InboxPage.nextCursor] as [cursor] to continue.

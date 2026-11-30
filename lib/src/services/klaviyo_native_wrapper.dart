@@ -532,6 +532,8 @@ class KlaviyoNativeWrapper {
       return InboxPage.fromMap(Map<String, dynamic>.from(result));
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
     }
   }
 
@@ -543,6 +545,8 @@ class KlaviyoNativeWrapper {
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
     }
   }
 
@@ -563,10 +567,25 @@ class KlaviyoNativeWrapper {
       return result ?? false;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
     }
   }
 
   /// Maps a native inbox failure to a typed [KlaviyoInboxException].
+  /// A native plugin that does not implement an inbox method answers with
+  /// `notImplemented`, which Flutter raises as [MissingPluginException] rather
+  /// than a [PlatformException]. Report it as the documented unavailable state.
+  KlaviyoInboxException _inboxUnavailable(
+    MissingPluginException error,
+    StackTrace stackTrace,
+  ) {
+    return _inboxException(
+      PlatformException(code: 'INBOX_UNAVAILABLE', message: error.message),
+      stackTrace,
+    );
+  }
+
   KlaviyoInboxException _inboxException(
     PlatformException error,
     StackTrace stackTrace,

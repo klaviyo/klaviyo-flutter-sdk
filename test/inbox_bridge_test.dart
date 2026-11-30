@@ -298,6 +298,41 @@ void main() {
     });
   });
 
+  group('a native plugin without the inbox methods', () {
+    // Flutter raises MissingPluginException when the platform answers
+    // notImplemented, which is not a PlatformException.
+    void unimplemented(String method) =>
+        replies[method] = () => throw MissingPluginException();
+
+    Future<void> expectUnavailable(Future<Object?> call) => expectLater(
+          call,
+          throwsA(
+            isA<KlaviyoInboxException>().having(
+              (e) => e.reason,
+              'reason',
+              KlaviyoInboxErrorReason.unavailable,
+            ),
+          ),
+        );
+
+    test('fetchInboxPage reports unavailable', () async {
+      unimplemented('fetchInboxPage');
+      await expectUnavailable(KlaviyoSDK().fetchInboxPage());
+    });
+
+    test('fetchInboxUnreadCount reports unavailable', () async {
+      unimplemented('fetchInboxUnreadCount');
+      await expectUnavailable(KlaviyoSDK().fetchInboxUnreadCount());
+    });
+
+    test('updateInboxMessageState reports unavailable', () async {
+      unimplemented('updateInboxMessageState');
+      await expectUnavailable(
+        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageState.read),
+      );
+    });
+  });
+
   group('inboxChanged stream', () {
     test('emits nothing until native sends an invalidation', () async {
       final events = <void>[];
