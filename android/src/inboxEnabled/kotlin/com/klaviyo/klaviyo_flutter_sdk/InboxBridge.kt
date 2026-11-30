@@ -143,14 +143,18 @@ internal object InboxBridge {
     ) {
         call { result ->
             when (result) {
-                is InboxResult.Success -> onResult(InboxBridgeResult.Success(transform(result.value)))
-                is InboxResult.Failure ->
+                is InboxResult.Success -> {
+                    onResult(InboxBridgeResult.Success(transform(result.value)))
+                }
+
+                is InboxResult.Failure -> {
                     onResult(
                         InboxBridgeResult.Failure(
                             codeFor(result.exception),
                             result.exception.message,
                         ),
                     )
+                }
             }
         }
     }
