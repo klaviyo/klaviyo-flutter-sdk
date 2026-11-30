@@ -624,10 +624,8 @@ class KlaviyoSDK {
   /// Reset the current profile (useful for logout)
   /// Profile state is managed by the native SDK
   ///
-  /// **iOS also clears the entire Mobile Inbox natively**, for every company,
-  /// so one profile's messages are never shown to the next. Android does not
-  /// do this yet: its reset-clear is still open (klaviyo-android-sdk#679), so
-  /// a host that needs it there should call `clearAll()`.
+  /// **The native SDKs also clear the entire Mobile Inbox**, for every
+  /// company, so one profile's messages are never shown to the next.
   Future<void> resetProfile() async {
     _ensureInitialized();
 
