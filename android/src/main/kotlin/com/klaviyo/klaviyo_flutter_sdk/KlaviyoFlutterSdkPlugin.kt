@@ -917,7 +917,16 @@ class KlaviyoFlutterSdkPlugin :
             }
 
             "fetchInboxPage" -> {
-                val pageSize = call.argument<Int>("pageSize") ?: InboxBridge.DEFAULT_PAGE_SIZE
+                // Dart sends an int as an Int or a Long by magnitude. Narrow it
+                // within the Int range so a 64-bit size reaches the native 1..100
+                // clamp instead of failing the cast.
+                val pageSize =
+                    call
+                        .argument<Number>("pageSize")
+                        ?.toLong()
+                        ?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                        ?.toInt()
+                        ?: InboxBridge.DEFAULT_PAGE_SIZE
                 val cursor = call.argument<String>("cursor")
                 val readFilter = call.argument<String>("readFilter")
                 val archiveFilter = call.argument<String>("archiveFilter")
