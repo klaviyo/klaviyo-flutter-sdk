@@ -977,10 +977,9 @@ class KlaviyoSDK {
   /// the messages are gone from this device's store only, and messages for
   /// other companies on the device are left alone.
   ///
-  /// It does not replace the clear on a profile reset on iOS: [resetProfile]
-  /// already clears the inbox in full there, for every company, so one
-  /// profile's messages are never shown to the next. Android's reset-clear is
-  /// still open (klaviyo-android-sdk#679).
+  /// It does not replace the clear on a profile reset: [resetProfile]
+  /// already clears the inbox in full on both platforms, for every company, so
+  /// one profile's messages are never shown to the next.
   ///
   /// [inboxChanged] listeners fire once, and not at all when there was nothing
   /// to remove. Throws [KlaviyoInboxException] when the native store fails.
