@@ -88,13 +88,13 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
         // Exactly one of these is on the compile classpath: both declare the
         // same `internal object InboxBridge`, so plugin code is identical.
         getByName("main") {
-            java.srcDir(if (includeInbox) "src/inboxEnabled/kotlin" else "src/inboxDisabled/kotlin")
+            kotlin.directories.add(if (includeInbox) "src/inboxEnabled/kotlin" else "src/inboxDisabled/kotlin")
         }
         // Each bridge's own tests, compiled only alongside that bridge: the
         // disabled tests assert INBOX_UNAVAILABLE and the enabled ones assert
         // the native observer contract, so neither applies to the other build.
         getByName("test") {
-            java.srcDir(
+            kotlin.directories.add(
                 if (includeInbox) {
                     "src/inboxEnabled/test/kotlin"
                 } else {

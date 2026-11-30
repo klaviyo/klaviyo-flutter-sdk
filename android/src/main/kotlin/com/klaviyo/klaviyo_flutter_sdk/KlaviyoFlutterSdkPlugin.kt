@@ -147,6 +147,14 @@ class KlaviyoFlutterSdkPlugin :
             if (!waitingForUi()) instance?.eventSink?.let { replayCachedEvents(it) }
         }
 
+        // The inbox listener is process-wide and delivers to the primary engine,
+        // so it stays while any engine is still listening.
+        private fun unregisterInboxObserverIfUnused() {
+            if (activePlugins.none { it.eventSink != null }) {
+                InboxBridge.unregisterChangeObserver()
+            }
+        }
+
         private fun waitingForUi(): Boolean =
             instance?.attachedToActivity != true && activePlugins.any { it.attachedToActivity && !it.eventStreamCancelled }
 
@@ -217,10 +225,10 @@ class KlaviyoFlutterSdkPlugin :
                 override fun onCancel(arguments: Any?) {
                     eventSink = null
                     eventStreamCancelled = true
-                    // Stop collecting the native inbox signal so the listener
-                    // does not outlive this engine and call into a dead sink.
-                    InboxBridge.unregisterChangeObserver()
                     selectInstance()
+                    // Stop collecting the native inbox signal once no engine is
+                    // listening, so the listener does not outlive the engines.
+                    unregisterInboxObserverIfUnused()
                     // The Dart side keeps a permanent auth-event listener, so this
                     // fires at engine teardown. Tear the auth bridge down here too
                     // (parity with iOS onCancel) so in-flight requests fail promptly
@@ -924,10 +932,11 @@ class KlaviyoFlutterSdkPlugin :
                 }
             }
 
-            "fetchInboxUnreadCount" ->
+            "fetchInboxUnreadCount" -> {
                 deliverInboxResult(result) { done ->
                     InboxBridge.fetchUnreadCount(done)
                 }
+            }
 
             "updateInboxMessageState" -> {
                 val messageId = call.argument<String>("messageId")
@@ -987,9 +996,13 @@ class KlaviyoFlutterSdkPlugin :
     ) {
         call { outcome ->
             when (outcome) {
-                is InboxBridgeResult.Success -> result.success(outcome.value)
-                is InboxBridgeResult.Failure ->
+                is InboxBridgeResult.Success -> {
+                    result.success(outcome.value)
+                }
+
+                is InboxBridgeResult.Failure -> {
                     result.error(outcome.code, outcome.message, null)
+                }
             }
         }
     }
@@ -1068,11 +1081,11 @@ class KlaviyoFlutterSdkPlugin :
         eventSink = null
         selectInstance()
         unregisterFirstResumeObserver()
-        // Unregister the inbox change listener so the native SDK stops
-        // retaining this now-detached plugin instance's lambda. onCancel
-        // normally does this already; repeating it here covers an engine that
-        // detaches without cancelling the stream, and is idempotent.
-        InboxBridge.unregisterChangeObserver()
+        // Unregister the inbox change listener once no engine is listening, so
+        // the native SDK stops retaining it. onCancel normally does this
+        // already; repeating it here covers an engine that detaches without
+        // cancelling the stream, and is idempotent.
+        unregisterInboxObserverIfUnused()
         // Unregister the auth token provider so the Klaviyo singleton stops
         // retaining (and invoking) this now-detached plugin instance's bridge
         // lambda after the engine is gone, and drain pending callbacks.
