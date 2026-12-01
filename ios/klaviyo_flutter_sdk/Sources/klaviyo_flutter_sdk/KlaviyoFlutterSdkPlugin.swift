@@ -618,7 +618,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            Task {
+            Task { @MainActor in
                 do {
                     // A message already in this state is not matched, so a repeat returns 0.
                     let changed = try await KlaviyoSDK().mobileInbox.setMessageState(
@@ -636,7 +636,7 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "clearInbox":
             #if canImport(KlaviyoInbox)
-            Task {
+            Task { @MainActor in
                 do {
                     result(try await KlaviyoSDK().mobileInbox.clearAll())
                 } catch {
