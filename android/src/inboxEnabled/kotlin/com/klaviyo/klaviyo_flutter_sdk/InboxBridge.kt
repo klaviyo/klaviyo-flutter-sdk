@@ -1,6 +1,7 @@
 package com.klaviyo.klaviyo_flutter_sdk
 
 import com.klaviyo.core.MissingKlaviyoModule
+import com.klaviyo.core.Registry
 import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxChangeListener
 import com.klaviyo.inbox.InboxCursor
@@ -104,7 +105,15 @@ internal object InboxBridge {
                 ?.mapNotNull { (key, value) ->
                     val name = key as? String
                     val serializable = value as? Serializable
-                    if (name != null && serializable != null) name to serializable else null
+                    if (name != null && serializable != null) {
+                        name to serializable
+                    } else {
+                        Registry.log.warning(
+                            "Dropping inbox click property '$key': " +
+                                "${value?.javaClass?.simpleName ?: "null"} can't be recorded on the event",
+                        )
+                        null
+                    }
                 }?.toMap()
                 ?: emptyMap()
         deliver(onResult, { it }) { done ->

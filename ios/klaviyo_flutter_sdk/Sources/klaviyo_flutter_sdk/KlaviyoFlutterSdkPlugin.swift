@@ -602,7 +602,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             let actionId = args["actionId"] as? String
             let properties = args["properties"] as? [String: Any] ?? [:]
-            Task {
+            Task { @MainActor in
                 do {
                     result(try await KlaviyoSDK().mobileInbox.trackMessageClick(
                         messageID: messageId,

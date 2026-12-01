@@ -878,9 +878,9 @@ class KlaviyoSDK {
   ///
   /// [actionId] is the tapped button's `InboxAction.id`; omit it for a tap on
   /// the message itself. [properties] are extra values recorded on the event,
-  /// such as which UI element the user tapped. They are added last, so a key
-  /// that matches one of the SDK's own properties, such as `Action Type`, is
-  /// ignored in favor of the SDK's value.
+  /// such as which UI element the user tapped. A key that matches one of the
+  /// SDK's own properties, such as `Action Type`, is dropped, so the SDK's value
+  /// is always the one recorded.
   ///
   /// Returns true when the click was queued, and false when this device has no
   /// message with [messageId] or the message has no button [actionId], which

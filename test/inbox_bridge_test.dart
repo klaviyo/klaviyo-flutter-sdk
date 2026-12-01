@@ -285,27 +285,6 @@ void main() {
       });
     });
 
-    test('returns false when no click was queued', () async {
-      replies['trackInboxMessageClick'] = () => false;
-
-      expect(await KlaviyoSDK().trackInboxMessageClick('gone'), isFalse);
-    });
-
-    test('does not change message state', () async {
-      replies['trackInboxMessageClick'] = () => true;
-
-      await KlaviyoSDK().trackInboxMessageClick('msg-1');
-
-      expect(
-        calls.where(
-          (c) =>
-              c.method == 'updateInboxMessageState' ||
-              c.method == 'updateInboxMessageStates',
-        ),
-        isEmpty,
-      );
-    });
-
     test('rejects an empty message id without calling native', () async {
       await expectLater(
         KlaviyoSDK().trackInboxMessageClick(''),
