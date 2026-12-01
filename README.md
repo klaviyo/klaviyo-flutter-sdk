@@ -34,11 +34,9 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
   - [Setup](#setup)
   - [Fetching Messages](#fetching-messages)
   - [Updating Messages](#updating-messages)
-  - [Tracking Clicks](#tracking-clicks)
   - [Reacting to Changes](#reacting-to-changes)
+  - [Tracking Clicks](#tracking-clicks)
   - [Clearing the Inbox](#clearing-the-inbox)
-  - [Message Fields](#message-fields)
-  - [Errors](#errors)
 - [Optional Module Configuration](#optional-module-configuration)
   - [Enabling Geofencing](#enabling-geofencing)
   - [Disabling In-App Forms](#disabling-in-app-forms)
@@ -1079,127 +1077,72 @@ For a runnable reference, see the example app's [NotificationService.swift](exam
 
 Call these after `initialize()`. Before it, they throw a `KlaviyoException` ("SDK not initialized").
 
-```dart
-// The first page of the inbox, newest first.
-final page = await KlaviyoSDK().fetchInboxPage();
+`fetchInboxPage()` returns one page of messages, newest first. By default a page holds messages that are not archived, read or unread. Set the page size (1-100, default 20) or filter by read and archived state, and pass `nextCursor` from one page into the next call to keep paging. `fetchInboxUnreadCount()` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
-for (final message in page.messages) {
-  print('${message.title}: ${message.body}');
+```dart
+// The first page, then the next one.
+final page = await KlaviyoSDK().fetchInboxPage(pageSize: 20);
+if (page.nextCursor != null) {
+  final nextPage = await KlaviyoSDK().fetchInboxPage(cursor: page.nextCursor);
 }
-```
 
-```dart
-// Keep paging with the cursor from the previous page. Treat it as opaque.
-var page = await KlaviyoSDK().fetchInboxPage(pageSize: 20);
-while (page.nextCursor != null) {
-  page = await KlaviyoSDK().fetchInboxPage(
-    pageSize: 20,
-    cursor: page.nextCursor,
-  );
-}
-```
-
-```dart
-// The unread count for a badge: unread and not archived.
-final unread = await KlaviyoSDK().fetchInboxUnreadCount();
-```
-
-A page holds messages that are not archived unless you ask otherwise. `readFilter` and `archiveFilter` narrow it independently, and a cursor is only valid with the filters it was returned under (reusing it with different ones throws `KlaviyoInboxErrorReason.invalidCursor`; start again from the first page).
-
-```dart
 // Unread messages that are not archived.
 await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
 
-// The archive.
-await KlaviyoSDK().fetchInboxPage(archiveFilter: InboxArchiveFilter.archived);
+final unread = await KlaviyoSDK().fetchInboxUnreadCount();
 ```
+
+A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
 
 ### Updating Messages
 
-Read and archived state are independent, and applying a state a message already has changes nothing.
+Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
 
 ```dart
-// One message. Returns false when this device no longer has it.
+// One message
 await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageState.read);
-```
 
-```dart
-// Several messages by ID. Returns how many changed.
-final changed = await KlaviyoSDK().updateInboxMessageStatesByIds(
+// Archive several messages by ID
+await KlaviyoSDK().updateInboxMessageStatesByIds(
   InboxMessageState.archived,
   selectedIds,
 );
-```
 
-```dart
-// Every message that matches a filter. Returns how many changed.
+// Mark every unread message as read
 await KlaviyoSDK().updateInboxMessageStates(
   InboxMessageState.read,
   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
 );
 ```
 
-The filter is required, with no default, so a bulk change never has to guess which messages you meant. To unarchive, filter for archived messages, because a message already in the target state is never matched.
-
-### Tracking Clicks
-
-Tell Klaviyo when the user taps a message or one of its buttons. This records a `Clicked App Inbox Message` event, separately from the state calls: a click never marks a message read, and a state change never records a click. The SDK does not open the destination, so navigation stays with your app.
-
-```dart
-// A tap on the message itself.
-await KlaviyoSDK().trackInboxMessageClick(message.id);
-
-// A tap on one of its buttons, with extra properties.
-await KlaviyoSDK().trackInboxMessageClick(
-  message.id,
-  actionId: message.actions.first.id,
-  properties: {'screen': 'inbox'},
-);
-```
-
-It returns `true` when the click was queued, and `false` when this device has no such message or button.
-
 ### Reacting to Changes
 
-`KlaviyoSDK().inboxChanged` fires when the inbox may have changed: a push was captured, a message's state changed, or messages were cleared. It carries no data, so fetch again.
+`KlaviyoSDK().inboxChanged` fires when a push is captured, a message's state changes, or messages are cleared. The event carries no data: fetch the page you are showing again. Changes that happen while the app is suspended are not replayed, so also fetch on launch and when the app resumes.
 
 ```dart
 final subscription = KlaviyoSDK().inboxChanged.listen((_) {
-  refreshInbox(); // your own fetch
+  // Fetch again here
 });
+
+// Later, e.g. when the screen is disposed
+await subscription.cancel();
 ```
 
-This is a hint, not durable delivery. A change that happens while the app is suspended or before you listen is never replayed, so also fetch on startup, on `AppLifecycleState.resumed`, and right after you subscribe.
+### Tracking Clicks
+
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+
+```dart
+// The user tapped the message
+await KlaviyoSDK().trackInboxMessageClick(message.id);
+
+// The user tapped one of its buttons
+await KlaviyoSDK().trackInboxMessageClick(message.id, actionId: action.id);
+```
 
 ### Clearing the Inbox
 
-```dart
-// Removes every message this device has for the current company. Returns how many.
-await KlaviyoSDK().clearInbox();
-```
-
-This is a local delete, not an unsubscribe. `resetProfile()` also clears the inbox, for every company, when the inbox module is installed, so one profile's messages are never shown to the next.
-
-### Message Fields
-
-Every `InboxMessage` has an `id`, `defaultDestination`, `customData`, `actions`, `sentAt`, `receivedAt`, `isRead`, `isArchived` and `source`. `title`, `body`, `mediaUrl`, `mediaType` and `collapseId` can be null. Times are UTC `DateTime`s, so call `toLocal()` before rendering them.
-
-- **`badge`** is the app-icon badge count the push requested, and is iOS only: it is always null on Android.
-- **`defaultDestination`** and each action's `destination` say where a tap should go (`InboxDestinationType.openApp`, `deepLink` or `openUrl`). The SDK never opens one, so route it yourself.
-- **`mediaUrl`** is only a URL. Download and cache the media in your app.
-
-### Errors
-
-Inbox calls throw a `KlaviyoInboxException`. Switch on `reason` rather than the message:
-
-| Reason | Meaning |
-|--------|---------|
-| `KlaviyoInboxErrorReason.storageFailure` | The on-device store could not complete the call |
-| `KlaviyoInboxErrorReason.invalidCursor` | The cursor is malformed, from another inbox, or from different filters |
-| `KlaviyoInboxErrorReason.unavailable` | The inbox module is not in this build |
-| `KlaviyoInboxErrorReason.unknown` | Some other native failure |
-
-An empty `messageId` or `actionId` throws an `ArgumentError` before anything reaches native.
+`clearInbox()` removes the current company's messages from this device and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
 
 ## Optional Module Configuration
 
