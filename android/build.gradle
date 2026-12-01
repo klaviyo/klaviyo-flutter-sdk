@@ -90,7 +90,7 @@ dependencies {
         implementation "com.github.klaviyo.klaviyo-android-sdk:forms-core:$klaviyoSdkVersion"
     }
 
-    implementation "com.google.firebase:firebase-messaging:24.1.0"
+    implementation "com.google.firebase:firebase-messaging:26.0.2"
 
     testImplementation "junit:junit:4.13.2"
     testImplementation "io.mockk:mockk:1.14.12"
