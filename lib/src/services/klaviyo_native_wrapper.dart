@@ -504,15 +504,13 @@ class KlaviyoNativeWrapper {
   /// They are forwarded verbatim; the native SDKs own their defaults and the
   /// validation that a cursor's filters match the query's.
   ///
-  /// Throws [KlaviyoInboxException] on a native inbox failure and
-  /// [KlaviyoNotInitializedException] before [initialize].
+  /// Throws [KlaviyoInboxException] on a native inbox failure.
   Future<InboxPage> fetchInboxPage({
     required int pageSize,
     String? cursor,
     required InboxReadFilter readFilter,
     required InboxArchiveFilter archiveFilter,
   }) async {
-    _ensureInitialized();
     try {
       final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'fetchInboxPage',
@@ -539,7 +537,6 @@ class KlaviyoNativeWrapper {
 
   /// Count the current company's messages that are unread and not archived.
   Future<int> fetchInboxUnreadCount() async {
-    _ensureInitialized();
     try {
       final result = await _channel.invokeMethod<int>('fetchInboxUnreadCount');
       return result ?? 0;
@@ -558,7 +555,6 @@ class KlaviyoNativeWrapper {
     String messageId,
     InboxMessageState state,
   ) async {
-    _ensureInitialized();
     try {
       final result = await _channel.invokeMethod<bool>(
         'updateInboxMessageState',

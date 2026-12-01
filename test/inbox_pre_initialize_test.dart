@@ -2,17 +2,32 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klaviyo_flutter_sdk/klaviyo_flutter_sdk.dart';
 
-/// The inbox API is only meaningful once the SDK is initialized (native reads
-/// are scoped to the initialized company), so it throws before then. This file
-/// runs in its own isolate and never initializes, which is the pre-init state.
+/// Before the SDK is initialized there is no company to read, so the native
+/// layers answer with empty results. Dart does not guard these calls, so this
+/// file checks that each one reaches the platform channel instead of throwing.
+/// It runs in its own isolate and never initializes, which is the pre-init state.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const methodChannel = MethodChannel('klaviyo_sdk');
 
+  final calls = <String>[];
+
   setUp(() {
+    calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(methodChannel, (call) async => null);
+        .setMockMethodCallHandler(methodChannel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'fetchInboxPage':
+          return <String, dynamic>{'messages': <dynamic>[], 'nextCursor': null};
+        case 'fetchInboxUnreadCount':
+          return 0;
+        case 'updateInboxMessageState':
+          return false;
+      }
+      return null;
+    });
   });
 
   tearDown(() {
@@ -21,27 +36,28 @@ void main() {
   });
 
   group('inbox API before initialize', () {
-    test('fetchInboxPage throws before initialize', () async {
+    test('fetchInboxPage returns an empty page', () async {
       expect(KlaviyoSDK().isInitialized, isFalse);
 
-      await expectLater(
-        KlaviyoSDK().fetchInboxPage(),
-        throwsA(isA<KlaviyoException>()),
-      );
+      final page = await KlaviyoSDK().fetchInboxPage();
+
+      expect(page.messages, isEmpty);
+      expect(page.nextCursor, isNull);
+      expect(calls, ['fetchInboxPage']);
     });
 
-    test('fetchInboxUnreadCount throws before initialize', () async {
-      await expectLater(
-        KlaviyoSDK().fetchInboxUnreadCount(),
-        throwsA(isA<KlaviyoException>()),
-      );
+    test('fetchInboxUnreadCount returns zero', () async {
+      expect(await KlaviyoSDK().fetchInboxUnreadCount(), 0);
+      expect(calls, ['fetchInboxUnreadCount']);
     });
 
-    test('updateInboxMessageState throws before initialize', () async {
-      await expectLater(
-        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageState.read),
-        throwsA(isA<KlaviyoException>()),
+    test('updateInboxMessageState reports the message as not found', () async {
+      expect(
+        await KlaviyoSDK()
+            .updateInboxMessageState('msg-1', InboxMessageState.read),
+        isFalse,
       );
+      expect(calls, ['updateInboxMessageState']);
     });
   });
 }

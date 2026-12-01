@@ -785,8 +785,7 @@ class KlaviyoSDK {
   /// One page of the Mobile Inbox, newest first.
   ///
   /// Pages are per-company: reads cover the company this session was
-  /// initialized with, so [initialize] must complete first; before that this
-  /// throws a [KlaviyoException] rather than returning an empty page.
+  /// initialized with, and a page is empty before [initialize].
   ///
   /// [pageSize] is clamped by the native SDKs to 1 through 100; the default is
   /// 20. Pass a previous page's [InboxPage.nextCursor] as [cursor] to continue.
@@ -832,7 +831,6 @@ class KlaviyoSDK {
     InboxReadFilter readFilter = InboxReadFilter.all,
     InboxArchiveFilter archiveFilter = InboxArchiveFilter.active,
   }) async {
-    _ensureInitialized();
     return _nativeWrapper.fetchInboxPage(
       pageSize: pageSize,
       cursor: cursor,
@@ -847,7 +845,6 @@ class KlaviyoSDK {
   /// Zero when nothing has been captured yet. This is the inbox's own count,
   /// which is independent of the app-icon badge an individual push carried.
   Future<int> fetchInboxUnreadCount() async {
-    _ensureInitialized();
     return _nativeWrapper.fetchInboxUnreadCount();
   }
 
@@ -863,7 +860,6 @@ class KlaviyoSDK {
     String messageId,
     InboxMessageState state,
   ) async {
-    _ensureInitialized();
     return _nativeWrapper.updateInboxMessageState(messageId, state);
   }
 
