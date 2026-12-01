@@ -1074,7 +1074,7 @@ For a runnable reference, see the example app's [NotificationService.swift](exam
 
 ### Fetching Messages
 
-Call these after `initialize()`. Before it, they throw a `KlaviyoException` ("SDK not initialized").
+Reads cover the company the SDK was initialized with, so they return empty results until `initialize()` has run.
 
 `fetchInboxPage()` returns one page of messages, newest first. By default a page holds messages that are not archived, read or unread. Set the page size (1-100, default 20) or filter by read and archived state, and pass `nextCursor` from one page into the next call to keep paging. `fetchInboxUnreadCount()` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
