@@ -43,9 +43,9 @@ internal object InboxBridge {
 
     /** @see updateMessageState, which reports the same unavailable result */
     fun trackMessageClick(
-        @Suppress("UNUSED_PARAMETER") messageId: String,
-        @Suppress("UNUSED_PARAMETER") actionId: String?,
-        @Suppress("UNUSED_PARAMETER") properties: Map<*, *>?,
+        messageId: String,
+        actionId: String?,
+        properties: Map<*, *>?,
         onResult: (InboxBridgeResult<Boolean>) -> Unit,
     ) = onResult(unavailable)
 
