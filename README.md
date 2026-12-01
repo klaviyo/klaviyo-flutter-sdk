@@ -33,10 +33,9 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
   - [Module Configuration](#module-configuration)
   - [Setup](#setup)
   - [Fetching Messages](#fetching-messages)
-  - [Updating Messages](#updating-messages)
-  - [Reacting to Changes](#reacting-to-changes)
+  - [Updating Message State](#updating-message-state)
+  - [Observing Changes](#observing-changes)
   - [Tracking Clicks](#tracking-clicks)
-  - [Clearing the Inbox](#clearing-the-inbox)
 - [Optional Module Configuration](#optional-module-configuration)
   - [Enabling Geofencing](#enabling-geofencing)
   - [Disabling In-App Forms](#disabling-in-app-forms)
@@ -1014,7 +1013,7 @@ If the app doesn't include the full location module, geofencing methods return e
 
 ## Mobile Inbox
 
-Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally. It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
+Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally (up to 100 messages per company, newest kept). It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
 
 > Available in Flutter SDK 0.6.0 and higher, using native Android SDK 4.7.0 and iOS SDK 5.7.0 or later.
 
@@ -1094,7 +1093,7 @@ final unread = await KlaviyoSDK().fetchInboxUnreadCount();
 
 A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
 
-### Updating Messages
+### Updating Message State
 
 Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
 
@@ -1115,7 +1114,9 @@ await KlaviyoSDK().updateInboxMessageStates(
 );
 ```
 
-### Reacting to Changes
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+
+### Observing Changes
 
 `KlaviyoSDK().inboxChanged` fires when a push is captured, a message's state changes, or messages are cleared. The event carries no data: fetch the page you are showing again. Changes that happen while the app is suspended are not replayed, so also fetch on launch and when the app resumes.
 
@@ -1139,10 +1140,6 @@ await KlaviyoSDK().trackInboxMessageClick(message.id);
 // The user tapped one of its buttons
 await KlaviyoSDK().trackInboxMessageClick(message.id, actionId: action.id);
 ```
-
-### Clearing the Inbox
-
-`clearInbox()` removes the current company's messages from this device and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
 
 ## Optional Module Configuration
 
