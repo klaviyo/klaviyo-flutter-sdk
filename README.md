@@ -30,7 +30,9 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 - [Geofencing](#geofencing)
 - [Mobile Inbox](#mobile-inbox)
   - [Prerequisites](#prerequisites-2)
+  - [Module Configuration](#module-configuration)
   - [Setup](#setup)
+  - [Fetching Messages](#fetching-messages)
   - [Updating Messages](#updating-messages)
   - [Tracking Clicks](#tracking-clicks)
   - [Reacting to Changes](#reacting-to-changes)
@@ -1016,35 +1018,66 @@ If the app doesn't include the full location module, geofencing methods return e
 
 Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally. It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
 
-Capture happens natively, before Flutter runs. On iOS it happens in your Notification Service Extension. On Android it happens in the plugin's FCM service. The Dart API only reads and updates the stored messages. For setup details, see the native SDK documentation: [Android](https://github.com/klaviyo/klaviyo-android-sdk) | [iOS](https://github.com/klaviyo/klaviyo-swift-sdk)
+> Available in Flutter SDK 0.6.0 and higher, using native Android SDK 4.7.0 and iOS SDK 5.7.0 or later.
 
 ### Prerequisites
 
-- Enable the module. Mobile Inbox is **not** included by default on Android or CocoaPods, and Swift Package Manager always links it. See [Enabling Mobile Inbox](#enabling-mobile-inbox).
-- **iOS:** add the `KlaviyoInboxExtension` product to your Notification Service Extension target, and use the same App Group for the app and the extension (`klaviyo_app_group` in both `Info.plist` files). Push delivery needs `mutable-content: 1`, otherwise iOS never runs the extension and nothing is captured. The extension must capture before it does any rich push work:
+Capture happens natively, because Dart cannot run while a push is being delivered. Begin by reviewing the Mobile Inbox
+setup in the README from each native Klaviyo SDK:
 
-  ```swift
-  import KlaviyoInboxExtension
+- [Android](https://github.com/klaviyo/klaviyo-android-sdk?tab=readme-ov-file#mobile-inbox)
+- [iOS](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox)
 
-  override func didReceive(
-      _ request: UNNotificationRequest,
-      withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
-  ) {
-      let userInfo = request.content.userInfo
-      Task {
-          // Waits at most one second and never throws.
-          await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
-          // ...then Klaviyo's rich push handling, as before
-      }
-  }
-  ```
+### Module Configuration
 
-- **Android:** no extra capture code. The plugin's `KlaviyoFlutterPushService` already handles `MESSAGING_EVENT`, so keep it as the only service for that event (see [Android Setup](#android-setup)).
-- Capture is best effort. A push that the OS does not deliver to the app, for example because notification permission is denied, is not captured.
+Mobile Inbox is **not** included by default on Android or CocoaPods, so those need to opt in:
+
+**Android** — add to `android/gradle.properties`:
+
+```properties
+klaviyoIncludeInbox=true
+```
+
+**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
+
+```ruby
+ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
+```
+
+**iOS (Swift Package Manager)** — no flag is needed. The plugin's Swift package always links `KlaviyoInbox`. Linking it does not capture anything: capture only happens once you add `KlaviyoInboxExtension` to your Notification Service Extension, as described in [Setup](#setup).
+
+Without the module, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
 
 ### Setup
 
-Call these after `initialize()`. Before it, the calls throw a `KlaviyoException` ("SDK not initialized").
+Beyond the module configuration above, the only remaining step is on iOS, where capture runs in your Notification Service Extension. Android needs nothing further: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
+
+**iOS** — Set up the Notification Service Extension and App Group as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox), then add the `KlaviyoInboxExtension` product (Swift Package Manager) or pod (CocoaPods) to your extension target and capture each push before your other work:
+
+The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
+
+```swift
+import KlaviyoInboxExtension
+
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+) {
+    let userInfo = request.content.userInfo
+    Task {
+        await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
+        // ...then Klaviyo's rich push handling, as before
+    }
+}
+```
+
+For a runnable reference, see the example app's [NotificationService.swift](example/ios/NotificationServiceExtension/NotificationService.swift).
+
+> **Note:** Capture is best-effort. A push is not captured when notifications are not allowed for your app, when the iOS App Group is missing or misconfigured, or when the store write takes longer than one second. The notification is still delivered.
+
+### Fetching Messages
+
+Call these after `initialize()`. Before it, they throw a `KlaviyoException` ("SDK not initialized").
 
 ```dart
 // The first page of the inbox, newest first.
