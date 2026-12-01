@@ -523,7 +523,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            Task {
+            Task { @MainActor in
                 do {
                     let page = try await KlaviyoSDK().mobileInbox.fetchPage(
                         InboxQuery(
@@ -544,7 +544,7 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "fetchInboxUnreadCount":
             #if canImport(KlaviyoInbox)
-            Task {
+            Task { @MainActor in
                 do {
                     result(try await KlaviyoSDK().mobileInbox.fetchUnreadCount())
                 } catch {
@@ -576,7 +576,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            Task {
+            Task { @MainActor in
                 do {
                     result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
                 } catch {
