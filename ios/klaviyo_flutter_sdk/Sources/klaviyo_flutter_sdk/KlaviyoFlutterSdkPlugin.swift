@@ -655,7 +655,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            Task {
+            Task { @MainActor in
                 do {
                     result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
                 } catch {

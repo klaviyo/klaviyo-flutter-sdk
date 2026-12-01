@@ -346,6 +346,16 @@ void main() {
       unimplemented('clearInbox');
       await expectUnavailable(KlaviyoSDK().clearInbox());
     });
+
+    test('updateInboxMessageStatesByIds reports unavailable', () async {
+      unimplemented('updateInboxMessageStatesByIds');
+      await expectUnavailable(
+        KlaviyoSDK().updateInboxMessageStatesByIds(
+          InboxMessageState.read,
+          ['msg-1'],
+        ),
+      );
+    });
   });
 
   group('inboxChanged stream', () {

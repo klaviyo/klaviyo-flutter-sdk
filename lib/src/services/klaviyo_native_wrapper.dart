@@ -607,6 +607,8 @@ class KlaviyoNativeWrapper {
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
     }
   }
 
