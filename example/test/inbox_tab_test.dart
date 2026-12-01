@@ -234,12 +234,17 @@ void main() {
     await fake.close();
   });
 
-  testWidgets('asks to initialize the SDK when it is not initialized', (
+  testWidgets('shows an empty inbox, and asks to initialize, before initialize',
+      (
     tester,
   ) async {
     final fake = _FakeInboxApi(isInitialized: false);
     await _pumpTab(tester, fake);
 
+    // The SDK answers with an empty page rather than throwing, so the tab
+    // reads it and explains why it is empty.
+    expect(fake.fetchCalls, 1);
+    expect(find.byKey(const ValueKey('inbox_error_label')), findsNothing);
     expect(find.textContaining('not initialized'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());

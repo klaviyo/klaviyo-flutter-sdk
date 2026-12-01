@@ -202,9 +202,6 @@ class InboxController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      if (!_api.isInitialized()) {
-        throw const KlaviyoNotInitializedException();
-      }
       final page = await _api.fetchPage(
         pageSize: _pageSize,
         cursor: cursor,
@@ -242,7 +239,6 @@ class InboxController extends ChangeNotifier {
 
   Future<void> _fetchUnreadCount() async {
     try {
-      if (!_api.isInitialized()) return;
       final count = await _api.fetchUnreadCount();
       if (count == _unreadCount) return;
       _unreadCount = count;
