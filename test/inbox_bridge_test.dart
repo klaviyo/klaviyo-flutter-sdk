@@ -264,6 +264,27 @@ void main() {
       expect(call.arguments['properties'], {'screen': 'inbox', 'position': 3});
     });
 
+    test(
+        'sends a DateTime property as a UTC timestamp and drops a value the '
+        'channel cannot encode', () async {
+      replies['trackInboxMessageClick'] = () => true;
+
+      await KlaviyoSDK().trackInboxMessageClick(
+        'msg-1',
+        properties: {
+          'tappedAt': DateTime.utc(2026, 12, 1, 9, 30),
+          'screen': 'inbox',
+          'unsendable': Object(),
+        },
+      );
+
+      final call = calls.lastWhere((c) => c.method == 'trackInboxMessageClick');
+      expect(call.arguments['properties'], {
+        'tappedAt': '2026-12-01T09:30:00.000Z',
+        'screen': 'inbox',
+      });
+    });
+
     test('returns false when no click was queued', () async {
       replies['trackInboxMessageClick'] = () => false;
 
@@ -434,6 +455,11 @@ void main() {
           ['msg-1'],
         ),
       );
+    });
+
+    test('trackInboxMessageClick reports unavailable', () async {
+      unimplemented('trackInboxMessageClick');
+      await expectUnavailable(KlaviyoSDK().trackInboxMessageClick('msg-1'));
     });
   });
 

@@ -598,12 +598,18 @@ class KlaviyoNativeWrapper {
         {
           'messageId': messageId,
           if (actionId != null) 'actionId': actionId,
-          if (properties != null) 'properties': properties,
+          if (properties != null)
+            'properties': sanitizeChannelProperties(
+              properties,
+              source: 'trackInboxMessageClick',
+            ),
         },
       );
       return result ?? false;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
     }
   }
 
