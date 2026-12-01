@@ -592,7 +592,6 @@ class KlaviyoNativeWrapper {
         'must be a non-empty string when provided',
       );
     }
-    _ensureInitialized();
     try {
       final result = await _channel.invokeMethod<bool>(
         'trackInboxMessageClick',

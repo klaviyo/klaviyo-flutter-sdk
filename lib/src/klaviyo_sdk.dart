@@ -883,16 +883,15 @@ class KlaviyoSDK {
   /// ignored in favor of the SDK's value.
   ///
   /// Returns true when the click was queued, and false when this device has no
-  /// message with [messageId] or the message has no button [actionId]. Throws
-  /// [KlaviyoException] before [initialize], like the other calls,
-  /// [KlaviyoInboxException] when the native store fails, and [ArgumentError]
-  /// when [messageId] or [actionId] is empty.
+  /// message with [messageId] or the message has no button [actionId], which
+  /// includes before [initialize]. Throws [KlaviyoInboxException] when the
+  /// native store fails, and [ArgumentError] when [messageId] or [actionId] is
+  /// empty.
   Future<bool> trackInboxMessageClick(
     String messageId, {
     String? actionId,
     Map<String, Object>? properties,
   }) async {
-    _ensureInitialized();
     return _nativeWrapper.trackInboxMessageClick(
       messageId,
       actionId: actionId,
