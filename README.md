@@ -28,6 +28,14 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
   - [Monitoring Form Lifecycle Events](#monitoring-form-lifecycle-events)
 - [Deep Linking](#deep-linking)
 - [Geofencing](#geofencing)
+- [Mobile Inbox](#mobile-inbox)
+  - [Prerequisites](#prerequisites-2)
+  - [Module Configuration](#module-configuration)
+  - [Setup](#setup)
+  - [Fetching Messages](#fetching-messages)
+  - [Updating Message State](#updating-message-state)
+  - [Observing Changes](#observing-changes)
+  - [Tracking Clicks](#tracking-clicks)
 - [Optional Module Configuration](#optional-module-configuration)
   - [Enabling Geofencing](#enabling-geofencing)
   - [Disabling In-App Forms](#disabling-in-app-forms)
@@ -45,6 +53,7 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 - **In-App Forms** — Display and manage in-app forms for lead capture
 - **Deep Linking** — Handle custom URL schemes, universal links, and Klaviyo tracking links
 - **Geofencing** — Observe geofences for location-based event tracking
+- **Mobile Inbox** — Read, manage and track clicks on the pushes this device has received
 
 ## Requirements
 
@@ -1002,6 +1011,136 @@ await KlaviyoSDK().unregisterGeofencing();
 
 If the app doesn't include the full location module, geofencing methods return error code `GEOFENCING_NOT_AVAILABLE` with instructions to enable it.
 
+## Mobile Inbox
+
+Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally (up to 100 messages per company, newest kept). It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
+
+> Mobile Inbox is available in Flutter SDK version TBD, using native Android SDK TBD and iOS SDK TBD or later.
+
+### Prerequisites
+
+Capture happens natively, because Dart cannot run while a push is being delivered. Begin by reviewing the Mobile Inbox
+setup in the README from each native Klaviyo SDK:
+
+- [Android](https://github.com/klaviyo/klaviyo-android-sdk?tab=readme-ov-file#mobile-inbox)
+- [iOS](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox)
+
+### Module Configuration
+
+Mobile Inbox is **not** included by default on Android or CocoaPods, so those need to opt in:
+
+**Android** — add to `android/gradle.properties`:
+
+```properties
+klaviyoIncludeInbox=true
+```
+
+**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
+
+```ruby
+ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
+```
+
+**iOS (Swift Package Manager)** — no flag is needed. The plugin's Swift package always links `KlaviyoInbox`. Linking it does not capture anything: capture only happens once you add `KlaviyoInboxExtension` to your Notification Service Extension, as described in [Setup](#setup).
+
+Without the module, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
+
+### Setup
+
+Beyond the module configuration above, the only remaining step is on iOS, where capture runs in your Notification Service Extension. Android needs nothing further: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
+
+**iOS** — Set up the Notification Service Extension and App Group as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox), then add the `KlaviyoInboxExtension` product (Swift Package Manager) or pod (CocoaPods) to your extension target and capture each push before your other work:
+
+The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
+
+```swift
+import KlaviyoInboxExtension
+
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+) {
+    let userInfo = request.content.userInfo
+    Task {
+        await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
+        // ...then Klaviyo's rich push handling, as before
+    }
+}
+```
+
+For a runnable reference, see the example app's [NotificationService.swift](example/ios/NotificationServiceExtension/NotificationService.swift).
+
+> **Note:** Capture is best-effort. A push is not captured when notifications are not allowed for your app, when the iOS App Group is missing or misconfigured, or when the store write takes longer than one second. The notification is still delivered.
+
+### Fetching Messages
+
+Reads cover the company the SDK was initialized with, so they return empty results until `initialize()` has run.
+
+`fetchInboxPage()` returns one page of messages, newest first. By default a page holds messages that are not archived, read or unread. Set the page size (1-100, default 20) or filter by read and archived state, and pass `nextCursor` from one page into the next call to keep paging. `fetchInboxUnreadCount()` returns the count of unread, unarchived messages, which is what an inbox badge might show.
+
+```dart
+// The first page, then the next one.
+final page = await KlaviyoSDK().fetchInboxPage(pageSize: 20);
+if (page.nextCursor != null) {
+  final nextPage = await KlaviyoSDK().fetchInboxPage(cursor: page.nextCursor);
+}
+
+// Unread messages that are not archived.
+await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
+
+final unread = await KlaviyoSDK().fetchInboxUnreadCount();
+```
+
+A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
+
+### Updating Message State
+
+Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+
+```dart
+// One message
+await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageState.read);
+
+// Archive several messages by ID
+await KlaviyoSDK().updateInboxMessageStatesByIds(
+  InboxMessageState.archived,
+  selectedIds,
+);
+
+// Mark every unread message as read
+await KlaviyoSDK().updateInboxMessageStates(
+  InboxMessageState.read,
+  InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+);
+```
+
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+
+### Observing Changes
+
+`KlaviyoSDK().inboxChanged` fires when a push is captured, a message's state changes, or messages are cleared. The event carries no data: fetch the page you are showing again. Changes that happen while the app is suspended are not replayed, so also fetch on launch and when the app resumes.
+
+```dart
+final subscription = KlaviyoSDK().inboxChanged.listen((_) {
+  // Fetch again here
+});
+
+// Later, e.g. when the screen is disposed
+await subscription.cancel();
+```
+
+### Tracking Clicks
+
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+
+```dart
+// The user tapped the message
+await KlaviyoSDK().trackInboxMessageClick(message.id);
+
+// The user tapped one of its buttons
+await KlaviyoSDK().trackInboxMessageClick(message.id, actionId: action.id);
+```
+
 ## Optional Module Configuration
 
 ### Enabling Geofencing
@@ -1159,6 +1298,19 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 |--------|-------------|
 | `registerGeofencing()` | Begin monitoring geofences |
 | `unregisterGeofencing()` | Stop monitoring geofences |
+
+#### Mobile Inbox
+
+| Method | Description |
+|--------|-------------|
+| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter})` | One page of messages, newest first; archived messages are hidden by default |
+| `fetchInboxUnreadCount()` | Count of messages that are unread and not archived |
+| `updateInboxMessageState(String messageId, InboxMessageState state)` | Put one message into a state; returns `false` if the device has no such message |
+| `updateInboxMessageStates(InboxMessageState state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
+| `updateInboxMessageStatesByIds(InboxMessageState state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
+| `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked App Inbox Message` event; returns whether it was queued |
+| `clearInbox()` | Remove every message for the current company; returns how many were removed |
+| `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 
 #### Deep Linking
 
@@ -1349,6 +1501,7 @@ All SDK exceptions extend `KlaviyoException`:
 | `KlaviyoEventException` | Event tracking failed |
 | `KlaviyoPushException` | Push notification operation failed |
 | `KlaviyoFormException` | In-app forms operation failed |
+| `KlaviyoInboxException` | Mobile Inbox operation failed (includes `reason`) |
 | `KlaviyoConfigurationException` | Configuration error |
 | `KlaviyoPermissionException` | Missing required permission |
 

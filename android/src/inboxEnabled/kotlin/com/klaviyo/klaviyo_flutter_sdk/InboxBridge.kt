@@ -21,9 +21,8 @@ import java.io.Serializable
  * Opt-in Mobile Inbox bridge onto the native `com.klaviyo:inbox` module.
  *
  * Compiled instead of `src/inboxDisabled` only when `klaviyoIncludeInbox=true`
- * is set in the host app's `gradle.properties`. The native inbox module is not
- * published yet, so that property is off by default and the default build never
- * sees this file.
+ * is set in the host app's `gradle.properties`. The module is opt-in, so that
+ * property is off by default and the default build never sees this file.
  *
  * Uses the native module's callback API (`KlaviyoInbox`), which already runs
  * its store work off the main thread and delivers each result on the main
