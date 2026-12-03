@@ -331,6 +331,21 @@ void main() {
         KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageState.read),
       );
     });
+
+    test('updateInboxMessageStates reports unavailable', () async {
+      unimplemented('updateInboxMessageStates');
+      await expectUnavailable(
+        KlaviyoSDK().updateInboxMessageStates(
+          InboxMessageState.read,
+          InboxFilter.allMessages,
+        ),
+      );
+    });
+
+    test('clearInbox reports unavailable', () async {
+      unimplemented('clearInbox');
+      await expectUnavailable(KlaviyoSDK().clearInbox());
+    });
   });
 
   group('inboxChanged stream', () {
