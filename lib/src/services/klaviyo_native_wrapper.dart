@@ -4,8 +4,14 @@ import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
+import '../models/inbox_filter.dart';
+import '../models/inbox_filters.dart';
+import '../models/inbox_message_state.dart';
+import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
+import '../utils/channel_value_sanitizer.dart';
+import '../utils/profile_payload.dart';
 import 'package:logging/logging.dart';
 
 class KlaviyoNativeWrapper {
@@ -26,16 +32,37 @@ class KlaviyoNativeWrapper {
 
   // Stream controllers for native events – buffer events that arrive
   // before any listener subscribes, then flush on first subscription.
+  // The pending push open and the pending push action take one slot each.
   final _pushNotificationController =
-      BufferedBroadcastStreamController<Map<String, dynamic>>();
+      BufferedBroadcastStreamController<Map<String, dynamic>>(
+    holdKey: (event) => event['type'] == 'push_notification_opened'
+        ? 'push_notification_opened'
+        : null,
+  );
   final _formEventController =
       BufferedBroadcastStreamController<Map<String, dynamic>>();
   final _authTokenRequestController =
       BufferedBroadcastStreamController<Map<String, dynamic>>();
   final _pushActionController =
-      BufferedBroadcastStreamController<Map<String, dynamic>>();
+      BufferedBroadcastStreamController<Map<String, dynamic>>(
+    holdKey: (_) => 'push_action',
+  );
+
+  // Invalidation is a payload-free "the inbox may have changed" signal, so a
+  // burst of native changes collapses into one re-read on the Dart side.
+  final _inboxChangedController = BufferedBroadcastStreamController<void>(
+    coalesce: true,
+  );
 
   // Getters for streams
+
+  /// Push token, token error, silent push and push opened events.
+  ///
+  /// A `push_notification_opened` event that arrives while no listener is
+  /// subscribed is buffered; only the most recent one is kept. The first
+  /// subscriber receives it once, then the buffer is cleared, so later
+  /// subscribers don't receive it. Use [getInitialPushNotification] to read
+  /// the tap that launched the app at any time.
   Stream<Map<String, dynamic>> get onPushNotification =>
       _pushNotificationController.stream;
 
@@ -53,13 +80,24 @@ class KlaviyoNativeWrapper {
   /// `push_action_button_tapped`). Kept on a dedicated stream so they do not
   /// surface on [onPushNotification]; see [KlaviyoSDK.onPushAction] for the
   /// typed view.
+  ///
+  /// A push action that arrives while no listener is subscribed is buffered;
+  /// only the most recent one is kept, and each new push open clears it. The
+  /// first subscriber receives it once, then the buffer is cleared, so later
+  /// subscribers don't receive it.
   Stream<Map<String, dynamic>> get onPushActionEvent =>
       _pushActionController.stream;
 
+  /// Stream of payload-free inbox invalidation signals.
+  ///
+  /// The native SDKs post one when a push was captured, a message's state
+  /// changed, or messages were cleared. It carries no data: re-fetch whatever
+  /// is on screen. This is best-effort, not durable delivery — see
+  /// [KlaviyoSDK.inboxChanged] for what a consumer must also do.
+  Stream<void> get onInboxChanged => _inboxChangedController.stream;
+
   /// Initialize the native SDK wrapper
-  Future<void> initialize({
-    required String apiKey,
-  }) async {
+  Future<void> initialize({required String apiKey}) async {
     try {
       // Set up event listener only once — re-subscribing would cause duplicate
       // events or orphaned subscriptions. Use a dedicated flag rather than
@@ -70,9 +108,7 @@ class KlaviyoNativeWrapper {
       }
 
       // Always forward to native — allows re-initialization with a new API key
-      await _channel.invokeMethod('initialize', {
-        'apiKey': apiKey,
-      });
+      await _channel.invokeMethod('initialize', {'apiKey': apiKey});
 
       _apiKey = apiKey;
       _isInitialized = true;
@@ -86,7 +122,9 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
 
     try {
-      await _channel.invokeMethod('setProfile', {'profile': profile.toJson()});
+      await _channel.invokeMethod('setProfile', {
+        'profile': resolveProfilePayload(profile.toJson()),
+      });
     } catch (e) {
       throw KlaviyoException('Failed to set profile: $e');
     }
@@ -168,9 +206,28 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
 
     try {
-      await _channel.invokeMethod('setProfileProperties', {
-        'properties': properties,
-      });
+      final update = splitProfileProperties(properties);
+      final email = update.identifiers[ProfileIdentifierKey.email];
+      final phoneNumber = update.identifiers[ProfileIdentifierKey.phoneNumber];
+      final externalId = update.identifiers[ProfileIdentifierKey.externalId];
+      if (email != null) {
+        await _channel.invokeMethod('setEmail', {'email': email});
+      }
+      if (phoneNumber != null) {
+        await _channel.invokeMethod('setPhoneNumber', {
+          'phoneNumber': phoneNumber,
+        });
+      }
+      if (externalId != null) {
+        await _channel.invokeMethod('setExternalId', {
+          'externalId': externalId,
+        });
+      }
+      if (update.properties.isNotEmpty) {
+        await _channel.invokeMethod('setProfileProperties', {
+          'properties': update.properties,
+        });
+      }
     } catch (e) {
       throw KlaviyoException('Failed to set profile properties: $e');
     }
@@ -181,7 +238,13 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
 
     try {
-      await _channel.invokeMethod('trackEvent', {'event': event.toJson()});
+      final eventJson = event.toJson();
+      final properties = eventJson['properties'];
+      if (properties is Map<String, dynamic>) {
+        eventJson['properties'] =
+            sanitizeChannelProperties(properties, source: 'createEvent');
+      }
+      await _channel.invokeMethod('trackEvent', {'event': eventJson});
     } catch (e) {
       throw KlaviyoException('Failed to track event: $e');
     }
@@ -234,9 +297,7 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
 
     try {
-      await _channel.invokeMethod('setPushToken', {
-        'token': token,
-      });
+      await _channel.invokeMethod('setPushToken', {'token': token});
     } catch (e) {
       throw KlaviyoException('Failed to set push token: $e');
     }
@@ -255,6 +316,27 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  /// The push notification tap that launched or relaunched the app from a
+  /// killed state, or `null` if the app wasn't launched by a push tap.
+  ///
+  /// The map has the same shape as the `push_notification_opened` event on
+  /// [onPushNotification]. The same value is returned on every call for the
+  /// life of the process, whether or not a stream subscriber already received
+  /// that event. Taps while the app is running never set it, and
+  /// [resetProfile] clears it.
+  ///
+  /// Callable before initialize().
+  Future<Map<String, dynamic>?> getInitialPushNotification() async {
+    try {
+      final result = await _channel.invokeMethod<Object?>(
+        'getInitialPushNotification',
+      );
+      return result == null ? null : _deepConvertMap(result);
+    } catch (e) {
+      throw KlaviyoException('Failed to get initial push notification: $e');
+    }
+  }
+
   /// Register for in-app forms using native SDK
   Future<void> registerForInAppForms({
     Map<String, dynamic>? configuration,
@@ -266,6 +348,43 @@ class KlaviyoNativeWrapper {
       });
     } catch (e) {
       throw KlaviyoException('Failed to register for in-app forms: $e');
+    }
+  }
+
+  /// Start a forms preview session in the native SDK
+  Future<void> startFormsPreview(String token) async {
+    _ensureInitialized();
+    try {
+      await _channel.invokeMethod('startFormsPreview', {'token': token});
+    } catch (e) {
+      throw const KlaviyoException('Failed to start the forms preview');
+    }
+  }
+
+  /// Start a forms preview from a deep link in the native SDK.
+  ///
+  /// Never throws and has no initialize guard — the native SDKs hold a
+  /// preview token until forms register, so this must work for cold-start
+  /// links. Returns false on any failure.
+  Future<bool> handleFormsPreviewLink(String url) async {
+    try {
+      return await _channel.invokeMethod<bool>('handleFormsPreviewLink', {
+            'url': url,
+          }) ??
+          false;
+    } catch (e) {
+      _logger.warning('Failed to handle the forms preview link: $e');
+      return false;
+    }
+  }
+
+  /// End the forms preview session in the native SDK
+  Future<void> endFormsPreview() async {
+    _ensureInitialized();
+    try {
+      await _channel.invokeMethod('endFormsPreview');
+    } catch (e) {
+      throw KlaviyoException('Failed to end the forms preview: $e');
     }
   }
 
@@ -371,25 +490,237 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  // ============================================================================
+  // Mobile Inbox
+  // ============================================================================
+
+  /// Fetch one page of inbox messages, newest first.
+  ///
+  /// [pageSize] is clamped by the native SDKs to 1..100 (default 20); this
+  /// layer forwards it unclamped so the clamp lives in one place. [cursor] is
+  /// an opaque token from a previous [InboxPage.nextCursor] and is never parsed
+  /// here.
+  ///
+  /// [readFilter] and [archiveFilter] narrow which messages the page holds.
+  /// They are forwarded verbatim; the native SDKs own their defaults and the
+  /// validation that a cursor's filters match the query's.
+  ///
+  /// Throws [KlaviyoInboxException] on a native inbox failure.
+  Future<InboxPage> fetchInboxPage({
+    required int pageSize,
+    String? cursor,
+    required InboxReadFilter readFilter,
+    required InboxArchiveFilter archiveFilter,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'fetchInboxPage',
+        {
+          'pageSize': pageSize,
+          'cursor': cursor,
+          'readFilter': readFilter.wireValue,
+          'archiveFilter': archiveFilter.wireValue,
+        },
+      );
+      if (result == null) {
+        throw const KlaviyoInboxException(
+          'Native layer returned no inbox page',
+          reason: KlaviyoInboxErrorReason.storageFailure,
+        );
+      }
+      return InboxPage.fromMap(Map<String, dynamic>.from(result));
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Count the current company's messages that are unread and not archived.
+  Future<int> fetchInboxUnreadCount() async {
+    try {
+      final result = await _channel.invokeMethod<int>('fetchInboxUnreadCount');
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Apply [state] to the message identified by [messageId].
+  ///
+  /// Returns whether this device has that message, whether or not the change
+  /// altered it. Applying a state a message already reflects is idempotent.
+  Future<bool> updateInboxMessageState(
+    String messageId,
+    InboxMessageState state,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'updateInboxMessageState',
+        {'messageId': messageId, 'state': state.wireValue},
+      );
+      return result ?? false;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Report a click on the message [messageId], or on its button [actionId].
+  ///
+  /// Returns whether the click was queued, which it is not when this device has
+  /// no such message or button. A click never changes the message's state.
+  Future<bool> trackInboxMessageClick(
+    String messageId, {
+    String? actionId,
+    Map<String, Object>? properties,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(
+        messageId,
+        'messageId',
+        'must be a non-empty string',
+      );
+    }
+    if (actionId != null && actionId.trim().isEmpty) {
+      throw ArgumentError.value(
+        actionId,
+        'actionId',
+        'must be a non-empty string when provided',
+      );
+    }
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'trackInboxMessageClick',
+        {
+          'messageId': messageId,
+          if (actionId != null) 'actionId': actionId,
+          if (properties != null)
+            'properties': sanitizeChannelProperties(
+              properties,
+              source: 'trackInboxMessageClick',
+            ),
+        },
+      );
+      return result ?? false;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Put every message that matches [filter] into [state], returning how many
+  /// changed.
+  ///
+  /// The bulk form of [updateInboxMessageState]. Native applies it to the
+  /// current company's messages in one change.
+  Future<int> updateInboxMessageStates(
+    InboxMessageState state,
+    InboxFilter filter,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'updateInboxMessageStates',
+        {'state': state.wireValue, 'filter': filter.toMap()},
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Put the messages with [messageIds] into [state], returning how many
+  /// changed.
+  ///
+  /// Native ignores IDs it has no message for and counts a repeated ID once.
+  Future<int> updateInboxMessageStatesByIds(
+    InboxMessageState state,
+    List<String> messageIds,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'updateInboxMessageStatesByIds',
+        {'state': state.wireValue, 'messageIds': messageIds},
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Remove every message this device has for the current company, returning
+  /// how many were removed.
+  Future<int> clearInbox() async {
+    try {
+      final result = await _channel.invokeMethod<int>('clearInbox');
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Maps a native inbox failure to a typed [KlaviyoInboxException].
+  /// A native plugin that does not implement an inbox method answers with
+  /// `notImplemented`, which Flutter raises as [MissingPluginException] rather
+  /// than a [PlatformException]. Report it as the documented unavailable state.
+  KlaviyoInboxException _inboxUnavailable(
+    MissingPluginException error,
+    StackTrace stackTrace,
+  ) {
+    return _inboxException(
+      PlatformException(code: 'INBOX_UNAVAILABLE', message: error.message),
+      stackTrace,
+    );
+  }
+
+  KlaviyoInboxException _inboxException(
+    PlatformException error,
+    StackTrace stackTrace,
+  ) {
+    final exception = KlaviyoInboxException.fromPlatformError(
+      code: error.code,
+      message: error.message,
+      originalError: error,
+      stackTrace: stackTrace,
+    );
+    _logger.warning(
+      'Mobile Inbox call failed: ${exception.reason.name} (${error.code})',
+    );
+    return exception;
+  }
+
   /// Reset profile using native SDK
   Future<void> resetProfile() async {
     _ensureInitialized();
 
     try {
       await _channel.invokeMethod('resetProfile');
+      _pushNotificationController.clearHeld();
+      _pushActionController.clearHeld();
     } catch (e) {
       throw KlaviyoException('Failed to reset profile: $e');
     }
   }
 
   /// Set badge count on the app icon (iOS only)
-  /// This is a synchronous fire-and-forget operation
-  void setBadgeCount(int count) {
+  Future<void> setBadgeCount(int count) async {
     _ensureInitialized();
 
-    // Fire-and-forget - we don't await or handle errors
-    // since this is a synchronous operation from the caller's perspective
-    _channel.invokeMethod('setBadgeCount', {'count': count});
+    try {
+      await _channel.invokeMethod('setBadgeCount', {'count': count});
+    } catch (e) {
+      throw KlaviyoException('Failed to set badge count: $e');
+    }
   }
 
   /// Enable or disable native SDK logging.
@@ -419,9 +750,9 @@ class KlaviyoNativeWrapper {
 
   /// Handle a Klaviyo universal tracking link URL
   /// Returns true if the URL is a valid Klaviyo tracking link, false otherwise
+  ///
+  /// Callable before initialize().
   Future<bool> handleUniversalTrackingLink(String url) async {
-    _ensureInitialized();
-
     try {
       final result = await _channel.invokeMethod<bool>(
         'handleUniversalTrackingLink',
@@ -446,6 +777,9 @@ class KlaviyoNativeWrapper {
         case 'push_token_received':
         case 'push_token_error':
           _logger.info('Native push notification event: $eventData');
+          if (eventType == 'push_notification_opened') {
+            _pushActionController.clearHeld();
+          }
           _pushNotificationController.add(eventData);
           break;
         case 'form_event':
@@ -465,6 +799,12 @@ class KlaviyoNativeWrapper {
           // keep the full payload out of INFO logs.
           _logger.info('Native push action event: $eventType');
           _pushActionController.add(eventData);
+          break;
+        case 'inbox_changed':
+          // Payload-free invalidation: never log the map, there is nothing in
+          // it to log and consumers only need the fact that it arrived.
+          _logger.fine('Native inbox invalidation event received');
+          _inboxChangedController.add(null);
           break;
         default:
           // Handle unknown event types
@@ -519,5 +859,6 @@ class KlaviyoNativeWrapper {
     _formEventController.close();
     _authTokenRequestController.close();
     _pushActionController.close();
+    _inboxChangedController.close();
   }
 }

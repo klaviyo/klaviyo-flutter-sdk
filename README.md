@@ -24,9 +24,18 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
   - [Badge Count (iOS)](#badge-count-ios-only)
 - [In-App Forms](#in-app-forms)
   - [Personalized Forms Authentication](#personalized-forms-authentication)
+  - [Previewing Draft Forms on a Device](#previewing-draft-forms-on-a-device)
   - [Monitoring Form Lifecycle Events](#monitoring-form-lifecycle-events)
 - [Deep Linking](#deep-linking)
 - [Geofencing](#geofencing)
+- [Mobile Inbox](#mobile-inbox)
+  - [Prerequisites](#prerequisites-2)
+  - [Module Configuration](#module-configuration)
+  - [Setup](#setup)
+  - [Fetching Messages](#fetching-messages)
+  - [Updating Message State](#updating-message-state)
+  - [Observing Changes](#observing-changes)
+  - [Tracking Clicks](#tracking-clicks)
 - [Optional Module Configuration](#optional-module-configuration)
   - [Enabling Geofencing](#enabling-geofencing)
   - [Disabling In-App Forms](#disabling-in-app-forms)
@@ -44,6 +53,7 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 - **In-App Forms** — Display and manage in-app forms for lead capture
 - **Deep Linking** — Handle custom URL schemes, universal links, and Klaviyo tracking links
 - **Geofencing** — Observe geofences for location-based event tracking
+- **Mobile Inbox** — Read, manage and track clicks on the pushes this device has received
 
 ## Requirements
 
@@ -54,7 +64,9 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 | iOS      | 15.0+          |
 | Android `minSdkVersion` | 23+ |
 | Android `compileSdkVersion` | 35+ (tracks `flutter.compileSdkVersion`) |
-| Kotlin   | 1.8.0+         |
+| Android Gradle Plugin (AGP) | 8.6+ (AGP 9 supported, with or without built-in Kotlin) |
+| Gradle   | 8.7+           |
+| Kotlin Gradle Plugin | 1.8.0+, declared by your app (not needed under AGP 9 built-in Kotlin) |
 
 ## Installation
 
@@ -62,7 +74,7 @@ Add `klaviyo_flutter_sdk` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  klaviyo_flutter_sdk: ^0.5.0
+  klaviyo_flutter_sdk: ^0.6.0
 ```
 
 A complete working example is available in the [`example/`](example/) directory.
@@ -206,8 +218,9 @@ import klaviyo_flutter_sdk
 **1. Push Notification Opens (automatic)**
 
 No `MainActivity.kt` changes are required. The plugin tracks push notification opens on its own via
-Flutter's Activity lifecycle hooks (cold start and warm start alike) and both reports the "Opened
-Push" event to Klaviyo and emits the Dart `push_notification_opened` stream — see
+Flutter's Activity lifecycle hooks, on cold and warm starts. It reports the "Opened Push" event to
+Klaviyo and emits the Dart `push_notification_opened` stream. On a cold start the event is held until
+your Dart listener subscribes — see
 [Handling Push Notification Opens](#handling-push-notification-opens). If an earlier version of this
 SDK had you add a manual `Klaviyo.handlePush(intent)` call in `MainActivity.kt`, you can remove it —
 the plugin's automatic handling already covers it.
@@ -234,11 +247,38 @@ the plugin's automatic handling already covers it.
 
 **2. KlaviyoPushService Declaration**
 
-The plugin auto-registers `KlaviyoFlutterPushService` (a subclass of `KlaviyoPushService`) for `com.google.firebase.MESSAGING_EVENT`. The subclass invokes `super.onMessageReceived(message)` so all standard Klaviyo push handling still runs, and additionally forwards Klaviyo silent pushes to the Dart event stream. **No host-app manifest changes are required.**
+The plugin auto-registers `KlaviyoFlutterPushService` (a subclass of `KlaviyoPushService`) for `com.google.firebase.MESSAGING_EVENT`. The subclass invokes `super.onMessageReceived(message)` so all standard Klaviyo push handling still runs, and additionally forwards Klaviyo silent pushes to the Dart event stream. **No host-app manifest changes are required** unless your app also uses `firebase_messaging` or another FCM library — if it does, see [Using with firebase_messaging (or another FCM library)](#using-with-firebase_messaging-or-another-fcm-library).
 
 Android delivers `MESSAGING_EVENT` to exactly one service, so the plugin also removes the native SDK's own `KlaviyoPushService` from the merged manifest via `tools:node="remove"`. Without that, the base class can win the intent and the subclass never runs — standard push keeps working, but silent pushes never reach Dart. Nothing is lost by removing it, since `KlaviyoFlutterPushService` extends it and calls `super`.
 
-> **Migrating from earlier versions**: if your app previously declared `<service android:name="com.klaviyo.pushFcm.KlaviyoPushService">` for `MESSAGING_EVENT`, **remove it**. A declaration in your own manifest takes priority over everything the plugin contributes, so it would win the intent and suppress silent push forwarding. If you need custom FCM handling, subclass `KlaviyoFlutterPushService` rather than registering a second service.
+> **Migrating from earlier versions**: if your app previously declared `<service android:name="com.klaviyo.pushFcm.KlaviyoPushService">` for `MESSAGING_EVENT`, **remove it**. A declaration in your own manifest takes priority over everything the plugin contributes, so it would win the intent and suppress silent push forwarding. If you need custom FCM handling, subclass `KlaviyoFlutterPushService` rather than registering a second service. If your app also uses another FCM library, see [Using with firebase_messaging (or another FCM library)](#using-with-firebase_messaging-or-another-fcm-library).
+
+#### Using with firebase_messaging (or another FCM library)
+
+FCM delivers each `MESSAGING_EVENT` to exactly one service. `firebase_messaging` registers its own, and it wins over this plugin's, so Klaviyo pushes never display, silent pushes never reach Dart, and no error is logged.
+
+Declare `KlaviyoFlutterPushService` in your app's `android/app/src/main/AndroidManifest.xml`, inside `<application>`. Your app's manifest is merged ahead of every library manifest, so this declaration is the one FCM picks:
+
+```xml
+<service
+    android:name="com.klaviyo.klaviyo_flutter_sdk.KlaviyoFlutterPushService"
+    android:exported="false">
+    <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+    </intent-filter>
+</service>
+```
+
+If you subclass `KlaviyoFlutterPushService`, put your class name in `android:name` and call `super.onMessageReceived(message)` in any override. A subclass needs `firebase-messaging` on your app's compile classpath, in `android/app/build.gradle.kts`:
+
+```kotlin
+implementation(platform("com.google.firebase:firebase-bom:<version>"))
+implementation("com.google.firebase:firebase-messaging")
+```
+
+See the [Android SDK's Advanced Setup](https://github.com/klaviyo/klaviyo-android-sdk#advanced-setup) for subclassing and custom handling.
+
+`firebase_messaging`'s `onMessage` and `onBackgroundMessage` keep firing, because it receives messages through its own broadcast receiver. `onTokenRefresh` stops firing on Android. Klaviyo still gets rotated tokens unless `com.klaviyo.push.automatic_push_token_forwarding` is `false`; to handle rotation yourself, override `onNewToken` in a subclass and call `super`.
 
 ## Profile Management
 
@@ -265,7 +305,42 @@ await KlaviyoSDK().setExternalId('user123');
 await KlaviyoSDK().setProfileProperties({
   'preferences': {'notifications': true},
 });
+await KlaviyoSDK().setProfileAttribute(ProfileProperty.firstName, 'John');
 ```
+
+### Standard Profile Attributes
+
+Use the `ProfileProperty` constants as keys for `setProfileAttribute` and `setProfileProperties`:
+
+```dart
+await KlaviyoSDK().setProfileAttribute(ProfileProperty.firstName, 'Jane');
+await KlaviyoSDK().setProfileProperties({
+  ProfileProperty.city: 'Boston',
+  ProfileProperty.zip: '02110',
+  'favorite_color': 'blue', // custom property
+});
+```
+
+Raw strings still work. Matching ignores case and accepts camelCase or snake_case, so `ProfileProperty.firstName`, `'first_name'`, `'firstName'` and `'FIRST_NAME'` all set the first name. Any other key is stored as a custom property under the key you passed.
+
+| Standard field | Constant | Accepted string keys |
+|----------------|----------|----------------------|
+| First name | `ProfileProperty.firstName` | `first_name`, `firstName` |
+| Last name | `ProfileProperty.lastName` | `last_name`, `lastName` |
+| Organization | `ProfileProperty.organization` | `organization` |
+| Title | `ProfileProperty.title` | `title` |
+| Image URL | `ProfileProperty.image` | `image` |
+| Address line 1 | `ProfileProperty.address1` | `address1`, `address_1` |
+| Address line 2 | `ProfileProperty.address2` | `address2`, `address_2` |
+| City | `ProfileProperty.city` | `city` |
+| Country | `ProfileProperty.country` | `country` |
+| Region | `ProfileProperty.region` | `region` |
+| Zip | `ProfileProperty.zip` | `zip` |
+| Latitude | `ProfileProperty.latitude` | `latitude` |
+| Longitude | `ProfileProperty.longitude` | `longitude` |
+| Timezone | `ProfileProperty.timezone` | `timezone`, `timeZone`, `time_zone` |
+
+The identifier keys `email`, `phone_number` and `external_id` (matched exactly) set the profile's identifiers, the same as `setEmail`, `setPhoneNumber` and `setExternalId`. Number and bool values for standard text fields are sent as strings, and latitude and longitude accept numbers or numeric strings; a value that can't be converted is dropped with a warning. Null values are ignored and don't clear a property.
 
 ## Event Tracking
 
@@ -304,6 +379,18 @@ final purchaseEvent = KlaviyoEvent.custom(
   value: 99.99,
 );
 await KlaviyoSDK().createEvent(purchaseEvent);
+```
+
+Set `valueCurrency` to an ISO 4217 code (e.g. `EUR`) to say which currency `value` is in. Klaviyo rejects an event whose code is not valid ISO 4217.
+
+```dart
+// Track a purchase event with value and currency
+final euroPurchaseEvent = KlaviyoEvent.custom(
+  metric: 'Purchase Completed',
+  value: 10.0,
+  valueCurrency: 'EUR',
+);
+await KlaviyoSDK().createEvent(euroPurchaseEvent);
 ```
 
 ## Subscriptions
@@ -463,6 +550,8 @@ if (Platform.isAndroid) {
 }
 ```
 
+On Android, `onTokenRefresh` doesn't fire once you [declare `KlaviyoFlutterPushService` in your app manifest](#using-with-firebase_messaging-or-another-fcm-library); Klaviyo still gets rotated tokens by default.
+
 #### Option B: Built-in Registration
 
 The simplest approach — the SDK automatically fetches the push token without requiring `firebase_messaging` as a direct dependency:
@@ -502,7 +591,21 @@ KlaviyoSDK().onPushNotification.listen((event) {
 
 > **Why this stream exists alongside native tracking:** The native SDK's own open-tracking (via the manual `AppDelegate` wiring on iOS, or the opt-outable automatic handling on Android) reports the "Opened Push" event to Klaviyo's backend for analytics and flow triggers — it has no effect on your Flutter app's runtime behavior. This Dart stream is the separate, app-facing signal: it's how your Flutter code learns a notification was tapped, with the payload, so it can react (navigate, update state, log to your own analytics). Native tracking and this stream serve different consumers — Klaviyo's backend vs. your app — so both exist independently, and this stream fires regardless of the Android opt-out.
 
-> **Known limitation (Android)**: on a cold start — app fully killed, then relaunched by tapping a notification — this event (and `ActionButtonTapped` under [Push Action Events](#push-action-events), which fires from the same code path) can be dropped if the tap is processed before your Dart listener subscribes. Native "Opened Push" backend tracking to Klaviyo is unaffected — this only affects the Dart-facing stream in your Flutter app. We plan to close this gap in a follow-up release. iOS is unaffected: its native caching mechanism replays the event once your listener attaches.
+> **Cold starts and late listeners:** if the app is launched by tapping a notification, the open can arrive before your Dart code subscribes. The SDK buffers the most recent `push_notification_opened` event that arrived with no listener and delivers it **once, to the first listener** that subscribes. Later listeners don't receive it. `onPushAction` buffers the most recent push action the same way, and each new open clears it. Other `onPushNotification` events (tokens, token errors, silent pushes) that arrive with no listener also go to the first listener only. On Android, reopening the app from the Recents screen doesn't re-deliver the tap that originally launched it.
+
+#### Reading the Launch Tap
+
+To read the tap that launched the app at any time, for example from a router that subscribes after another listener has already taken the stream event, call `getInitialPushNotification()`. It returns the same map as the `push_notification_opened` event, or `null` if the app wasn't launched by a push tap:
+
+```dart
+Future<String> initialRoute() async {
+  final launchTap = await KlaviyoSDK().getInitialPushNotification();
+  final url = launchTap?['data']?['url'] as String?;
+  return url != null ? Uri.parse(url).path : '/';
+}
+```
+
+It returns the same value on every call for the life of the process, including after a stream listener has received the event. Taps while the app is running never set it, and `resetProfile()` clears it. It's safe to call before `initialize()`. On Android, the value belongs to the Flutter engine that captured the launch tap; if your app runs more than one engine, the others return `null`. Reset does not clear notification opens still queued on the native side. It clears pending push actions on Android but leaves them queued on iOS.
 
 #### Identifying Klaviyo Notifications
 
@@ -528,13 +631,13 @@ iOS delivers silent pushes via `didReceiveRemoteNotification:fetchCompletionHand
 
 #### Android
 
-The plugin's manifest already contributes `KlaviyoFlutterPushService`, an FCM service that forwards Klaviyo silent pushes to the Dart event stream. No host configuration is required — silent push events flow to your Dart listener automatically.
+The plugin's manifest already contributes `KlaviyoFlutterPushService`, an FCM service that forwards Klaviyo silent pushes to the Dart event stream. No host configuration is required — silent push events flow to your Dart listener automatically. If your app also uses `firebase_messaging` or another FCM library, [declare the service in your app manifest](#using-with-firebase_messaging-or-another-fcm-library).
 
 #### Delivery Guarantees
 
-Your listener fires for every Klaviyo silent push, with the full payload and its JSON object values decoded to maps on both platforms. Delivery needs a live Flutter engine: foreground **and backgrounded** apps both receive events, a terminated one does not. Nothing is cached or replayed on a later launch, matching both native SDKs — a missed push is gone.
+Silent-push events carry the full payload. On iOS, the SDK forwards the notification payload as received. On Android, the SDK decodes `_k` and `key_value_pairs` into maps when it can. Other Android data fields stay strings, even if they contain JSON. Delivery needs a live Flutter engine: foreground **and backgrounded** apps both receive events, a terminated one does not. Until it can forward one to Dart, the native SDK keeps only the most recent silent push. Once forwarded, events that arrive before the first subscriber are held in a Dart-side buffer and delivered to that first subscriber. Nothing survives the process dying.
 
-> **Known limitation (Android)**: while your app isn't running — swiped away, force-stopped, or evicted — there's no Flutter engine to receive silent pushes, and nothing is queued for the next launch. The native Android SDK has no such gap, and we plan to close it. Until then, either subclass `KlaviyoFlutterPushService` and handle it in Kotlin, or use [`firebase_messaging`](https://pub.dev/packages/firebase_messaging)'s `onBackgroundMessage`, which runs its own engine and coexists with this plugin — it receives messages via a broadcast receiver rather than the `MESSAGING_EVENT` service. It also fires while your app is running, so guard against handling a push twice. iOS is unaffected: the system relaunches your app, so the `AppDelegate` path still runs.
+> **Known limitation (Android)**: when your app isn't running, there's no Flutter engine, so silent pushes are missed. To handle them anyway, use a `KlaviyoFlutterPushService` subclass or [`firebase_messaging`](https://pub.dev/packages/firebase_messaging)'s `onBackgroundMessage` (which needs the [manifest declaration above](#using-with-firebase_messaging-or-another-fcm-library)), and guard against handling a push twice. A force-stopped app receives nothing until the user opens it. On iOS, a force-quit app gets no silent pushes until the user reopens it or restarts the device.
 
 #### Dart-Side Listener
 
@@ -638,6 +741,35 @@ The SDK does not time out your provider, so your code must:
 
 For the equivalent native integration guides, see [Android Personalized Forms Authentication](https://github.com/klaviyo/klaviyo-android-sdk#personalized-forms-authentication) and [iOS Personalized Forms Authentication](https://github.com/klaviyo/klaviyo-swift-sdk#personalized-forms-authentication).
 
+### Previewing Draft Forms on a Device
+
+> Available in Flutter SDK 0.6.0 and higher, by push or by preview link.
+
+There are two ways to preview a draft form in your app. Push is the preferred one.
+
+Push: in the form editor, choose **Preview on device** > **Send push** and send it to a saved test device. Tap the notification and the draft form opens in your app. A push preview needs only the standard Klaviyo push setup (see [Push Notifications](#push-notifications)). The native SDK handles the tap, so your app needs no preview code.
+
+Preview link or token: the **Preview on device** dialog also gives you a short-lived preview token, a QR code, and a preview link for the draft form. Start a preview from a pasted token with `startFormsPreview`, and call `endFormsPreview` to return to published forms. Starting or ending a preview restarts in-app forms, like unregistering and registering again. If you haven't called `registerForInAppForms` yet, the preview starts when you do.
+
+```dart
+await KlaviyoSDK().startFormsPreview(token); // start a draft preview
+await KlaviyoSDK().endFormsPreview(); // back to published forms
+```
+
+The preview link is a deep link into your app with a `klaviyo-forms-preview` query parameter. Pass deep links to `handleFormsPreviewLink` before your own routing: it returns `true` only when the native SDK started a preview, and returns `false`, changing nothing, for every other link and on any failure. It never throws, so it is safe to call before `initialize()` for cold-start links. With go_router, check it in your `redirect`:
+
+```dart
+redirect: (context, state) async {
+  if (await KlaviyoSDK().handleFormsPreviewLink(state.uri)) {
+    return state.matchedLocation; // stay put
+  }
+  // Your own deep link handling
+  return null;
+},
+```
+
+Both work before or after `registerForInAppForms()`. Preview tokens only read a saved draft and expire after 30 minutes. The native SDKs keep them in memory only and never log them.
+
 ### Monitoring Form Lifecycle Events
 
 > Available in Flutter SDK 0.2.0 and higher. For the equivalent API on other platforms, see the [Android SDK](https://github.com/klaviyo/klaviyo-android-sdk#in-app-messages) and [iOS SDK](https://github.com/klaviyo/klaviyo-swift-sdk#in-app-messages) documentation.
@@ -722,9 +854,9 @@ subscription.cancel();
 | `action` | `String` | `ActionButtonTapped` | One of `open_app`, `deep_link`, `open_url` |
 | `url` | `String?` | `ActionButtonTapped` | URL for `deep_link` / `open_url` buttons; `null` for `open_app` |
 
-> **Platform behavior:** The native SDK still performs the actual navigation (opening the URL or launching the app); these events let your app react in parallel. On **iOS**, both body `open_url` taps and action-button taps surface. On **Android**, `open_url` is dispatched to an external handler by the native SDK and does **not** reach the app, so only `deep_link` / `open_app` action-button taps surface on Android.
+> **Platform behavior:** The native SDK handles navigation. These events let your app respond to taps on both platforms. On **Android**, a web-link tap opens the browser without launching your app's activity. If Flutter isn't listening yet, the plugin holds the tap in memory until your app returns and subscribes. A newer push open clears the held tap. If Android kills the process before delivery, Dart gets no event. The native SDK still tracks Opened Push.
 
-> **Known limitation (Android)**: `ActionButtonTapped` has the same cold-start limitation as `push_notification_opened` — see the note under [Handling Push Notification Opens](#handling-push-notification-opens).
+> **Cold starts:** a push action that arrives before you subscribe is buffered and delivered once, to the first listener that subscribes. See the note under [Handling Push Notification Opens](#handling-push-notification-opens).
 
 ## Deep Linking
 
@@ -862,6 +994,8 @@ void main() async {
 
 **Note**: `handleUniversalTrackingLink()` is synchronous - it validates the URL and returns a bool immediately, while the native tracking happens asynchronously in the background.
 
+`handleUniversalTrackingLink()` never throws, including before `initialize()`, and resolves the link right away on both platforms. If that resolve fails before `initialize()`, Android queues the click and retries it, but iOS drops it unless the native SDK's pre-init disk capture is enabled, so the click isn't recorded. The click is tracked as soon as you call it, before any profile is identified, which can create an anonymous profile in Klaviyo. If your app must wait for consent before tracking, keep the URL and call `handleUniversalTrackingLink()` once consent is given.
+
 ## Geofencing
 
 The Klaviyo Flutter SDK supports geofencing for location-based event tracking. On Android, the full location module is **not included by default**. On iOS, it depends on how the app pulls in the plugin: Swift Package Manager builds include it automatically, and CocoaPods builds need to opt in. See [Enabling Geofencing](#enabling-geofencing) for setup.
@@ -876,6 +1010,136 @@ await KlaviyoSDK().unregisterGeofencing();
 ```
 
 If the app doesn't include the full location module, geofencing methods return error code `GEOFENCING_NOT_AVAILABLE` with instructions to enable it.
+
+## Mobile Inbox
+
+Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally (up to 100 messages per company, newest kept). It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
+
+> Mobile Inbox is available in Flutter SDK version TBD, using native Android SDK TBD and iOS SDK TBD or later.
+
+### Prerequisites
+
+Capture happens natively, because Dart cannot run while a push is being delivered. Begin by reviewing the Mobile Inbox
+setup in the README from each native Klaviyo SDK:
+
+- [Android](https://github.com/klaviyo/klaviyo-android-sdk?tab=readme-ov-file#mobile-inbox)
+- [iOS](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox)
+
+### Module Configuration
+
+Mobile Inbox is **not** included by default on Android or CocoaPods, so those need to opt in:
+
+**Android** — add to `android/gradle.properties`:
+
+```properties
+klaviyoIncludeInbox=true
+```
+
+**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
+
+```ruby
+ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
+```
+
+**iOS (Swift Package Manager)** — no flag is needed. The plugin's Swift package always links `KlaviyoInbox`. Linking it does not capture anything: capture only happens once you add `KlaviyoInboxExtension` to your Notification Service Extension, as described in [Setup](#setup).
+
+Without the module, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
+
+### Setup
+
+Beyond the module configuration above, the only remaining step is on iOS, where capture runs in your Notification Service Extension. Android needs nothing further: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
+
+**iOS** — Set up the Notification Service Extension and App Group as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox), then add the `KlaviyoInboxExtension` product (Swift Package Manager) or pod (CocoaPods) to your extension target and capture each push before your other work:
+
+The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
+
+```swift
+import KlaviyoInboxExtension
+
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+) {
+    let userInfo = request.content.userInfo
+    Task {
+        await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
+        // ...then Klaviyo's rich push handling, as before
+    }
+}
+```
+
+For a runnable reference, see the example app's [NotificationService.swift](example/ios/NotificationServiceExtension/NotificationService.swift).
+
+> **Note:** Capture is best-effort. A push is not captured when notifications are not allowed for your app, when the iOS App Group is missing or misconfigured, or when the store write takes longer than one second. The notification is still delivered.
+
+### Fetching Messages
+
+Reads cover the company the SDK was initialized with, so they return empty results until `initialize()` has run.
+
+`fetchInboxPage()` returns one page of messages, newest first. By default a page holds messages that are not archived, read or unread. Set the page size (1-100, default 20) or filter by read and archived state, and pass `nextCursor` from one page into the next call to keep paging. `fetchInboxUnreadCount()` returns the count of unread, unarchived messages, which is what an inbox badge might show.
+
+```dart
+// The first page, then the next one.
+final page = await KlaviyoSDK().fetchInboxPage(pageSize: 20);
+if (page.nextCursor != null) {
+  final nextPage = await KlaviyoSDK().fetchInboxPage(cursor: page.nextCursor);
+}
+
+// Unread messages that are not archived.
+await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
+
+final unread = await KlaviyoSDK().fetchInboxUnreadCount();
+```
+
+A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
+
+### Updating Message State
+
+Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+
+```dart
+// One message
+await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageState.read);
+
+// Archive several messages by ID
+await KlaviyoSDK().updateInboxMessageStatesByIds(
+  InboxMessageState.archived,
+  selectedIds,
+);
+
+// Mark every unread message as read
+await KlaviyoSDK().updateInboxMessageStates(
+  InboxMessageState.read,
+  InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+);
+```
+
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+
+### Observing Changes
+
+`KlaviyoSDK().inboxChanged` fires when a push is captured, a message's state changes, or messages are cleared. The event carries no data: fetch the page you are showing again. Changes that happen while the app is suspended are not replayed, so also fetch on launch and when the app resumes.
+
+```dart
+final subscription = KlaviyoSDK().inboxChanged.listen((_) {
+  // Fetch again here
+});
+
+// Later, e.g. when the screen is disposed
+await subscription.cancel();
+```
+
+### Tracking Clicks
+
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+
+```dart
+// The user tapped the message
+await KlaviyoSDK().trackInboxMessageClick(message.id);
+
+// The user tapped one of its buttons
+await KlaviyoSDK().trackInboxMessageClick(message.id, actionId: action.id);
+```
 
 ## Optional Module Configuration
 
@@ -993,7 +1257,7 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 | `getEmail()` | Get user email |
 | `getPhoneNumber()` | Get user phone number |
 | `getExternalId()` | Get external user ID |
-| `setProfileProperties(Map<String, dynamic> properties)` | Set custom profile properties |
+| `setProfileProperties(Map<String, dynamic> properties)` | Set profile properties. [Standard attribute keys](#standard-profile-attributes) map to standard fields; other keys are custom |
 | `setProfileAttribute(String propertyKey, dynamic value)` | Set a single profile attribute |
 | `resetProfile()` | Reset user profile (logout) |
 
@@ -1024,6 +1288,9 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 |--------|-------------|
 | `registerForInAppForms({InAppFormConfig? configuration})` | Register for in-app forms |
 | `unregisterFromInAppForms()` | Unregister from in-app forms |
+| `startFormsPreview(String token)` | Start a draft forms preview session, restarting forms if registered |
+| `endFormsPreview()` | End the forms preview session, restarting forms with published forms |
+| `handleFormsPreviewLink(Uri url)` | Start a forms preview from a `klaviyo-forms-preview` deep link; returns `true` only when the native SDK started the preview, never throws |
 
 #### Geofencing
 
@@ -1031,6 +1298,19 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 |--------|-------------|
 | `registerGeofencing()` | Begin monitoring geofences |
 | `unregisterGeofencing()` | Stop monitoring geofences |
+
+#### Mobile Inbox
+
+| Method | Description |
+|--------|-------------|
+| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter})` | One page of messages, newest first; archived messages are hidden by default |
+| `fetchInboxUnreadCount()` | Count of messages that are unread and not archived |
+| `updateInboxMessageState(String messageId, InboxMessageState state)` | Put one message into a state; returns `false` if the device has no such message |
+| `updateInboxMessageStates(InboxMessageState state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
+| `updateInboxMessageStatesByIds(InboxMessageState state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
+| `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked App Inbox Message` event; returns whether it was queued |
+| `clearInbox()` | Remove every message for the current company; returns how many were removed |
+| `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 
 #### Deep Linking
 
@@ -1083,6 +1363,7 @@ KlaviyoEvent({
   required EventMetric name,
   Map<String, dynamic>? properties,
   double? value,
+  String? valueCurrency,
   String? uniqueId,
 })
 
@@ -1091,6 +1372,7 @@ KlaviyoEvent.custom({
   required String metric,
   Map<String, dynamic>? properties,
   double? value,
+  String? valueCurrency,
   String? uniqueId,
 })
 ```
@@ -1136,6 +1418,10 @@ KlaviyoLocation({
   String? timezone,
 })
 ```
+
+#### ProfileProperty
+
+String constants for the standard profile attribute keys: `firstName`, `lastName`, `organization`, `title`, `image`, `address1`, `address2`, `city`, `country`, `region`, `zip`, `latitude`, `longitude` and `timezone`. See [Standard Profile Attributes](#standard-profile-attributes).
 
 #### InAppFormConfig
 
@@ -1215,6 +1501,7 @@ All SDK exceptions extend `KlaviyoException`:
 | `KlaviyoEventException` | Event tracking failed |
 | `KlaviyoPushException` | Push notification operation failed |
 | `KlaviyoFormException` | In-app forms operation failed |
+| `KlaviyoInboxException` | Mobile Inbox operation failed (includes `reason`) |
 | `KlaviyoConfigurationException` | Configuration error |
 | `KlaviyoPermissionException` | Missing required permission |
 
@@ -1226,9 +1513,8 @@ All SDK exceptions extend `KlaviyoException`:
 - If nothing fires at all (neither "Opened Push" in Klaviyo nor the Dart `push_notification_opened` stream), use `singleTop` or `singleTask` launch mode so `onNewIntent` fires for warm starts, and check intent delivery/SDK initialization.
 - If "Opened Push" isn't showing up in Klaviyo specifically, check that `com.klaviyo.push.automatic_push_open_tracking` isn't set to `false` in your manifest (see [Android Setup](#android-setup)) — this only affects native backend tracking, not the Dart stream, which fires regardless.
 - If "Opened Push" shows up in Klaviyo despite setting that flag to `false`, check for a leftover manual `Klaviyo.handlePush()` call in your own code from an older SDK version — it bypasses the flag entirely, since it's a separate call site outside the plugin's own gate.
-- If the Dart `push_notification_opened` event fires on a warm start (app backgrounded) but not on a cold start (app fully killed), this is a known limitation — see [Handling Push Notification Opens](#handling-push-notification-opens).
 
-**Push notifications not displaying** — Check Firebase setup (`google-services.json`, plugin applied in `build.gradle`). On Android 13+, runtime notification permission is required. Test with Firebase Console first to rule out Klaviyo-specific issues.
+**Push notifications not displaying** — If your app uses `firebase_messaging` or another FCM library, declare `KlaviyoFlutterPushService` in your app manifest (see [Using with firebase_messaging (or another FCM library)](#using-with-firebase_messaging-or-another-fcm-library)). Check Firebase setup (`google-services.json`, plugin applied in `build.gradle` or `build.gradle.kts`). On Android 13+, runtime notification permission is required. Test with Firebase Console first to rule out Klaviyo-specific issues.
 
 **Push tokens not being set** — Ensure Firebase is initialized before calling `FirebaseMessaging.instance.getToken()`. Initialize the SDK before calling `setPushToken()`.
 

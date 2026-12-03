@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:meta/meta.dart';
 
 import 'models/klaviyo_profile.dart';
@@ -11,6 +12,11 @@ import 'models/geofence.dart';
 import 'models/form_lifecycle_event.dart';
 import 'models/auth_token.dart';
 import 'models/klaviyo_push_action.dart';
+import 'models/profile_property.dart';
+import 'models/inbox_filter.dart';
+import 'models/inbox_filters.dart';
+import 'models/inbox_message_state.dart';
+import 'models/inbox_page.dart';
 import 'enums/klaviyo_log_level.dart';
 import 'services/klaviyo_native_wrapper.dart';
 import 'package:logging/logging.dart';
@@ -61,9 +67,7 @@ class KlaviyoSDK {
   ///
   /// Can be called multiple times to re-initialize with a different API key,
   /// matching native Android and iOS SDK behavior.
-  Future<KlaviyoSDK> initialize({
-    required String apiKey,
-  }) async {
+  Future<KlaviyoSDK> initialize({required String apiKey}) async {
     try {
       await _nativeWrapper.initialize(apiKey: apiKey);
 
@@ -164,6 +168,17 @@ class KlaviyoSDK {
 
   /// Set profile properties
   /// Calls the native SDK directly - native SDK manages profile state
+  ///
+  /// Keys for standard attributes (see [ProfileProperty]) set the standard
+  /// field. The identifier keys `email`, `phone_number` and `external_id` set
+  /// the profile's identifiers, the same as [setEmail], [setPhoneNumber] and
+  /// [setExternalId]. Number and bool values for standard text fields are sent
+  /// as strings, and latitude and longitude accept numbers or numeric strings.
+  /// Null values are ignored and don't clear a property. [DateTime] values,
+  /// including nested ones, are sent as UTC ISO 8601 strings. Values the
+  /// platform channel can't encode, such as [Duration], [Uri] or custom
+  /// classes, are dropped with a warning and the other keys are still sent.
+  /// Any other key is stored as a custom property.
   Future<void> setProfileProperties(Map<String, dynamic> properties) async {
     _ensureInitialized();
 
@@ -182,8 +197,17 @@ class KlaviyoSDK {
   ///
   /// Example:
   /// ```dart
-  /// await klaviyo.setProfileAttribute('first_name', 'John');
+  /// await klaviyo.setProfileAttribute(ProfileProperty.firstName, 'John');
   /// ```
+  ///
+  /// [propertyKey] can be a [ProfileProperty] constant or any string.
+  /// camelCase and snake_case spellings of standard keys (for example
+  /// `firstName` or `first_name`) set the standard field on both platforms.
+  /// `email`, `phone_number` and `external_id` set the identifier. Any other
+  /// key is stored as a custom property. A null [value] is ignored, a
+  /// [DateTime] is sent as a UTC ISO 8601 string, and a value the platform
+  /// channel can't encode is dropped with a warning. See
+  /// [setProfileProperties] for how values are converted.
   Future<void> setProfileAttribute(String propertyKey, dynamic value) async {
     await setProfileProperties({propertyKey: value});
   }
@@ -305,6 +329,62 @@ class KlaviyoSDK {
     }
   }
 
+  /// Start a draft in-app forms preview session with a preview token from the
+  /// Klaviyo form editor.
+  ///
+  /// Starting a preview is like unregistering and registering again: if forms
+  /// are registered, the current session is torn down, dismissing any form on
+  /// screen, and a new session starts that loads draft forms. If
+  /// [registerForInAppForms] hasn't been called yet, the token is held and the
+  /// preview starts when forms register; no forms are shown before then.
+  ///
+  /// A preview token is a short-lived credential for on-device testing of
+  /// draft forms. The native SDKs keep it in memory only and never persist or
+  /// log it. A malformed token is ignored and changes nothing.
+  /// [unregisterFromInAppForms] also ends the preview.
+  Future<void> startFormsPreview(String token) async {
+    _ensureInitialized();
+    try {
+      await _nativeWrapper.startFormsPreview(token);
+      _logger.info('Started forms preview');
+    } on KlaviyoException catch (e) {
+      _logger.warning('Failed to start the forms preview: ${e.message}');
+    }
+  }
+
+  /// End the draft in-app forms preview session. If forms are registered, they
+  /// restart with published forms.
+  Future<void> endFormsPreview() async {
+    _ensureInitialized();
+    try {
+      await _nativeWrapper.endFormsPreview();
+      _logger.info('Ended forms preview');
+    } on KlaviyoException catch (e) {
+      _logger.warning('Failed to end the forms preview: ${e.message}');
+    }
+  }
+
+  /// Start a forms preview from a deep link, such as the link or QR code from
+  /// the Klaviyo form editor's **Preview on device** button.
+  ///
+  /// Forwards [url] to the native SDK and returns true only when the native
+  /// SDK started a preview — that is, the link carries a well-formed
+  /// `klaviyo-forms-preview` token. Returns false, changing nothing, for
+  /// every other link and on any failure, so call it first from your deep
+  /// link handling and fall through when it returns false.
+  ///
+  /// Never throws: a badly encoded query or an unreachable native side
+  /// returns false. Safe to call before [initialize] for cold-start links;
+  /// the native SDKs hold the token until forms register.
+  Future<bool> handleFormsPreviewLink(Uri url) async {
+    try {
+      if (url.queryParameters.isEmpty) return false;
+    } on FormatException {
+      return false;
+    }
+    return _nativeWrapper.handleFormsPreviewLink(url.toString());
+  }
+
   /// Unregister from in-app forms
   Future<void> unregisterFromInAppForms() async {
     _ensureInitialized();
@@ -335,8 +415,9 @@ class KlaviyoSDK {
     _ensureInitialized();
 
     // Attach the single permanent listener once (see [_authTokenSubscription]).
-    _authTokenSubscription ??=
-        _nativeWrapper.onAuthTokenRequested.listen(_handleAuthTokenRequest);
+    _authTokenSubscription ??= _nativeWrapper.onAuthTokenRequested.listen(
+      _handleAuthTokenRequest,
+    );
 
     // Re-register: tear down the native provider first so it drains any pending
     // requests before the replacement takes over. The Dart listener stays put;
@@ -496,7 +577,7 @@ class KlaviyoSDK {
   ///   routes: [...],
   ///   redirect: (context, state) {
   ///     // Fire-and-forget - Klaviyo tracks in background
-  ///     Klaviyo.handleUniversalTrackingLink(state.uri.toString());
+  ///     KlaviyoSDK().handleUniversalTrackingLink(state.uri.toString());
   ///     return null; // Continue with normal navigation
   ///   },
   /// );
@@ -505,10 +586,10 @@ class KlaviyoSDK {
   /// This is a synchronous operation that validates the URL and returns immediately.
   /// The native SDK handles tracking and link resolution in the background (fire-and-forget).
   ///
+  /// Safe to call before [initialize]; this method never throws.
+  ///
   /// Returns `true` if the URL matches the Klaviyo tracking link pattern, `false` otherwise.
   bool handleUniversalTrackingLink(String url) {
-    _ensureInitialized();
-
     // Validate empty/null URL
     if (url.trim().isEmpty) {
       _logger.warning('[DeepLink SDK] Error: Empty tracking link provided');
@@ -543,6 +624,9 @@ class KlaviyoSDK {
 
   /// Reset the current profile (useful for logout)
   /// Profile state is managed by the native SDK
+  ///
+  /// **The native SDKs also clear the entire Mobile Inbox**, for every
+  /// company, so one profile's messages are never shown to the next.
   Future<void> resetProfile() async {
     _ensureInitialized();
 
@@ -557,10 +641,13 @@ class KlaviyoSDK {
   /// Reset the current profile (useful for logout)
   /// Profile state is managed by the native SDK
   void setBadgeCount(int count) {
-    if (Platform.isIOS) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       _ensureInitialized();
-      _nativeWrapper.setBadgeCount(count);
-      _logger.info('Set the badge count to $count');
+      _nativeWrapper.setBadgeCount(count).then((_) {
+        _logger.info('Set the badge count to $count');
+      }).catchError((Object e) {
+        _logger.warning('Failed to set the badge count to $count: $e');
+      });
     } else {
       // Android does not support badge count
       _logger.warning(
@@ -616,8 +703,33 @@ class KlaviyoSDK {
   }
 
   /// Get push notification events stream
+  ///
+  /// A `push_notification_opened` event that arrives before anyone subscribes
+  /// (for example, the tap that launched the app) is buffered; only the most
+  /// recent one is kept. The first subscriber receives it once, then the
+  /// buffer is cleared, so later subscribers don't receive it. Use
+  /// [getInitialPushNotification] to read the launch tap whenever you need it.
   Stream<Map<String, dynamic>> get onPushNotification =>
       _nativeWrapper.onPushNotification;
+
+  /// The push notification tap that launched or relaunched the app from a
+  /// killed state, or `null` if the app wasn't launched by a push tap.
+  ///
+  /// The map has the same shape as the `push_notification_opened` event on
+  /// [onPushNotification]. Every call returns the same value for the life of
+  /// the process, including after the first [onPushNotification] subscriber
+  /// has received that event, so it can be read whenever it's needed (for
+  /// example, by a router at startup). Taps while the app is running never set
+  /// it, and [resetProfile] clears it.
+  ///
+  /// Safe to call before [initialize].
+  Future<Map<String, dynamic>?> getInitialPushNotification() async {
+    try {
+      return await _nativeWrapper.getInitialPushNotification();
+    } catch (e) {
+      throw KlaviyoException('Failed to get initial push notification: $e');
+    }
+  }
 
   /// Get form events stream
   Stream<Map<String, dynamic>> get onFormEvent => _nativeWrapper.onFormEvent;
@@ -646,6 +758,12 @@ class KlaviyoSDK {
   /// ([ActionButtonTapped]). Filters for the `push_open_web_url` and
   /// `push_action_button_tapped` event types and parses the native map.
   /// Malformed events are logged and dropped rather than crashing the stream.
+  ///
+  /// A push action that arrives before anyone subscribes is buffered; only the
+  /// most recent one is kept, and each new push open clears it. The first
+  /// subscriber receives it once, then the buffer is cleared, so later
+  /// subscribers don't receive it. Use [getInitialPushNotification] to read
+  /// the launch tap whenever you need it.
   Stream<KlaviyoPushAction> get onPushAction => _nativeWrapper.onPushActionEvent
           .where(
         (event) =>
@@ -660,6 +778,214 @@ class KlaviyoSDK {
           return [];
         }
       });
+
+  // ============================================================================
+  // Mobile Inbox
+  // ============================================================================
+
+  /// One page of the Mobile Inbox, newest first.
+  ///
+  /// Pages are per-company: reads cover the company this session was
+  /// initialized with, and a page is empty before [initialize].
+  ///
+  /// [pageSize] is clamped by the native SDKs to 1 through 100; the default is
+  /// 20. Pass a previous page's [InboxPage.nextCursor] as [cursor] to continue.
+  /// The cursor is opaque — pass it back, never parse or build one.
+  ///
+  /// [readFilter] and [archiveFilter] choose which messages the page holds.
+  /// They are independent: each narrows the page on its own axis, so
+  /// `readFilter: InboxReadFilter.unread` alone means "unread and not
+  /// archived". **Archived messages are hidden by default** — [archiveFilter]
+  /// defaults to [InboxArchiveFilter.active], so an archive view must ask for
+  /// [InboxArchiveFilter.archived] or [InboxArchiveFilter.all].
+  ///
+  /// A cursor is only valid with the filters it was issued under. Reusing one
+  /// with different filters surfaces as [KlaviyoInboxErrorReason.invalidCursor];
+  /// restart paging from the first page when that happens.
+  ///
+  /// Throws [KlaviyoInboxException] when the native inbox fails. When
+  /// [KlaviyoInboxErrorReason.invalidCursor] is reported, the cursor did not
+  /// come from this inbox (or these filters): restart paging from the first
+  /// page.
+  ///
+  /// Example:
+  /// ```dart
+  /// // Unread messages that are not archived (the default archive filter).
+  /// var page = await klaviyo.fetchInboxPage(
+  ///   readFilter: InboxReadFilter.unread,
+  /// );
+  /// while (page.nextCursor != null) {
+  ///   page = await klaviyo.fetchInboxPage(
+  ///     readFilter: InboxReadFilter.unread,
+  ///     cursor: page.nextCursor,
+  ///   );
+  /// }
+  ///
+  /// // The archive: archived messages only, read or unread.
+  /// final archived = await klaviyo.fetchInboxPage(
+  ///   archiveFilter: InboxArchiveFilter.archived,
+  /// );
+  /// ```
+  Future<InboxPage> fetchInboxPage({
+    int pageSize = 20,
+    String? cursor,
+    InboxReadFilter readFilter = InboxReadFilter.all,
+    InboxArchiveFilter archiveFilter = InboxArchiveFilter.active,
+  }) async {
+    return _nativeWrapper.fetchInboxPage(
+      pageSize: pageSize,
+      cursor: cursor,
+      readFilter: readFilter,
+      archiveFilter: archiveFilter,
+    );
+  }
+
+  /// The number of the current company's messages that are unread and not
+  /// archived.
+  ///
+  /// Zero when nothing has been captured yet. This is the inbox's own count,
+  /// which is independent of the app-icon badge an individual push carried.
+  Future<int> fetchInboxUnreadCount() async {
+    return _nativeWrapper.fetchInboxUnreadCount();
+  }
+
+  /// Puts a message into [state].
+  ///
+  /// Read and archived are independent, so archiving leaves a message read or
+  /// unread. Applying a state a message already reflects does nothing.
+  ///
+  /// Returns whether this device has [messageId], whether or not the change
+  /// altered it — false when it does not, for example because retention removed
+  /// it. Throws [KlaviyoInboxException] when the native store fails.
+  Future<bool> updateInboxMessageState(
+    String messageId,
+    InboxMessageState state,
+  ) async {
+    return _nativeWrapper.updateInboxMessageState(messageId, state);
+  }
+
+  /// Reports that the user tapped an inbox message, or one of its buttons, as
+  /// a `Clicked App Inbox Message` event for the current profile.
+  ///
+  /// Call this when the user taps, separately from [updateInboxMessageState]: a
+  /// click never marks a message read or archived, and a state change never
+  /// records a click. The SDK does not open the destination, so navigation
+  /// stays with your app.
+  ///
+  /// The click is queued and sent with the rest of the SDK's analytics, so it is
+  /// kept while offline and retried. It is recorded from the message stored on
+  /// this device, so nothing is recorded once the message is gone.
+  ///
+  /// [actionId] is the tapped button's `InboxAction.id`; omit it for a tap on
+  /// the message itself. [properties] are extra values recorded on the event,
+  /// such as which UI element the user tapped. A key that matches one of the
+  /// SDK's own properties, such as `Action Type`, is dropped, so the SDK's value
+  /// is always the one recorded.
+  ///
+  /// Returns true when the click was queued, and false when this device has no
+  /// message with [messageId] or the message has no button [actionId], which
+  /// includes before [initialize]. Throws [KlaviyoInboxException] when the
+  /// native store fails, and [ArgumentError] when [messageId] or [actionId] is
+  /// empty.
+  Future<bool> trackInboxMessageClick(
+    String messageId, {
+    String? actionId,
+    Map<String, Object>? properties,
+  }) async {
+    return _nativeWrapper.trackInboxMessageClick(
+      messageId,
+      actionId: actionId,
+      properties: properties,
+    );
+  }
+
+  /// Fires when the inbox may have changed: a push was captured, a message's
+  /// state changed, or messages were cleared.
+  ///
+  /// The event carries no payload — re-fetch whatever you are showing.
+  ///
+  /// **This is a best-effort invalidation, not durable delivery.** A change that
+  /// happened while the app was suspended, or before this listener attached, is
+  /// never replayed. A consumer must therefore *also* fetch on startup, on
+  /// resume (e.g. `AppLifecycleState.resumed`), and immediately after
+  /// subscribing. Treat this stream as a hint that shortens the wait, never as
+  /// the source of truth.
+  Stream<void> get inboxChanged => _nativeWrapper.onInboxChanged;
+
+  /// Puts every message that matches [filter] into [state], returning how many
+  /// changed.
+  ///
+  /// The bulk form of [updateInboxMessageState], applied to the current
+  /// company's messages in one change, so [inboxChanged] listeners fire once.
+  ///
+  /// A message already in [state] is never matched, so it is not counted and
+  /// not changed, and repeating the call returns 0. That means a filter that
+  /// allows only such messages changes nothing: `read` with
+  /// `InboxFilter.where(InboxReadFilter.read, ...)`, `unread` with the `unread`
+  /// filter, `archived` with the `archived` archive filter, or `unarchived`
+  /// with `active`. To unarchive, ask for archived messages.
+  ///
+  /// ```dart
+  /// // Archive everything.
+  /// await klaviyo.updateInboxMessageStates(
+  ///   InboxMessageState.archived,
+  ///   InboxFilter.allMessages,
+  /// );
+  ///
+  /// // Mark everything visible in the inbox as read.
+  /// await klaviyo.updateInboxMessageStates(
+  ///   InboxMessageState.read,
+  ///   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+  /// );
+  /// ```
+  ///
+  /// [filter] is required: there is no default, so a bulk change never has to
+  /// guess which messages were meant. The state is local to this device, like
+  /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
+  /// store fails.
+  Future<int> updateInboxMessageStates(
+    InboxMessageState state,
+    InboxFilter filter,
+  ) async {
+    return _nativeWrapper.updateInboxMessageStates(state, filter);
+  }
+
+  /// Puts the messages with [messageIds] into [state], returning how many
+  /// changed.
+  ///
+  /// For an explicit selection, for example archiving the messages a user
+  /// picked. IDs this device has no message for, including another company's,
+  /// are ignored and not counted, and a repeated ID counts once. A message
+  /// already in [state] is not changed or counted, so repeating the call
+  /// returns 0. An empty list returns 0 and emits no change.
+  ///
+  /// [inboxChanged] listeners fire once per call, and not at all when nothing
+  /// changed. The state is local to this device, like
+  /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
+  /// store fails.
+  Future<int> updateInboxMessageStatesByIds(
+    InboxMessageState state,
+    List<String> messageIds,
+  ) async {
+    return _nativeWrapper.updateInboxMessageStatesByIds(state, messageIds);
+  }
+
+  /// Remove every message this device has for the current company, returning
+  /// how many were removed.
+  ///
+  /// This is a local delete, not a server-side unsubscribe or a suppression:
+  /// the messages are gone from this device's store only, and messages for
+  /// other companies on the device are left alone.
+  ///
+  /// It does not replace the clear on a profile reset: [resetProfile]
+  /// already clears the inbox in full on both platforms, for every company, so
+  /// one profile's messages are never shown to the next.
+  ///
+  /// [inboxChanged] listeners fire once, and not at all when there was nothing
+  /// to remove. Throws [KlaviyoInboxException] when the native store fails.
+  Future<int> clearInbox() async {
+    return _nativeWrapper.clearInbox();
+  }
 
   /// Private methods
   void _ensureInitialized() {
@@ -684,8 +1010,9 @@ class KlaviyoSDK {
       _authTokenProvider = null;
       // dispose() is synchronous; fire-and-forget the native unregister.
       _nativeWrapper.unregisterAuthTokenProvider().catchError((Object e) {
-        _logger
-            .warning('Failed to unregister auth token provider on dispose: $e');
+        _logger.warning(
+          'Failed to unregister auth token provider on dispose: $e',
+        );
       });
     }
     _nativeWrapper.dispose();

@@ -1,9 +1,11 @@
 package com.klaviyo.klaviyo_flutter_sdk
 
 import android.app.Activity
-import android.content.Context
+import android.app.Application
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.NonNull
@@ -20,13 +22,17 @@ import com.klaviyo.analytics.model.Subscription
 import com.klaviyo.core.Constants
 import com.klaviyo.core.MissingKlaviyoModule
 import com.klaviyo.core.Registry
+import com.klaviyo.core.config.Config
 import com.klaviyo.core.config.Log
 import com.klaviyo.core.config.hasManifestKey
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.InAppFormsConfig
+import com.klaviyo.forms.endFormsPreview
+import com.klaviyo.forms.handleFormsPreviewLink
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
+import com.klaviyo.forms.startFormsPreview
 import com.klaviyo.forms.unregisterFormLifecycleHandler
 import com.klaviyo.forms.unregisterFromInAppForms
 import com.klaviyo.location.LocationManager
@@ -43,7 +49,6 @@ import io.flutter.plugin.common.MethodChannel.Result
 import java.net.SocketException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.INFINITE
 import kotlin.time.Duration.Companion.seconds
@@ -55,8 +60,22 @@ class KlaviyoFlutterSdkPlugin :
     private lateinit var channel: MethodChannel
     private lateinit var eventChannel: EventChannel
     private var eventSink: EventChannel.EventSink? = null
+    private var eventStreamCancelled = false
+
+    // The `push_notification_opened` payload for the tap that launched or relaunched the
+    // app from a killed state; read by getInitialPushNotification. Not cleared by onListen.
+    internal var initialPushNotification: Map<String, Any?>? = null
+        private set
+    private var launchIntentHandled = false
+    private var firstResumeOccurred = false
+    private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
+
     private lateinit var applicationContext: android.content.Context
     private var activity: Activity? = null
+
+    // True from onAttachedToActivity until onDetachedFromActivity, including across
+    // configuration changes.
+    private var attachedToActivity = false
 
     /**
      * Pending auth token requests keyed by correlation ID. The native SDK
@@ -102,25 +121,96 @@ class KlaviyoFlutterSdkPlugin :
         @Volatile
         internal var instance: KlaviyoFlutterSdkPlugin? = null
 
-        // Most recent silent push that arrived before Flutter subscribed; replayed on
-        // the next onListen. One entry, matching iOS. Process-wide like `instance`, so a
-        // push cached by one engine's plugin isn't stranded when another claims delivery.
+        // Most recent silent push, push open and push action that arrived while no
+        // engine was listening; replayed to the primary engine once it listens. One
+        // slot each, matching iOS.
         @Volatile
         private var cachedSilentPush: Map<String, Any?>? = null
+
+        @Volatile
+        private var cachedOpenedNotification: Map<String, Any?>? = null
+
+        @Volatile
+        private var cachedPushAction: Map<String, Any?>? = null
+
+        // Plugin instances whose engine is currently attached, in attach order.
+        // Mutated only from engine attach/detach on the main thread.
+        private val activePlugins = LinkedHashSet<KlaviyoFlutterSdkPlugin>()
+
+        // Primary engine: the first listening engine attached to an Activity, else the
+        // first listening engine, else the first attached engine.
+        // Replays held events to the primary engine when it is listening.
+        private fun selectInstance() {
+            instance = activePlugins.firstOrNull { it.eventSink != null && it.attachedToActivity }
+                ?: activePlugins.firstOrNull { it.eventSink != null }
+                ?: activePlugins.firstOrNull()
+            if (!waitingForUi()) instance?.eventSink?.let { replayCachedEvents(it) }
+        }
+
+        // The inbox listener is process-wide and delivers to the primary engine,
+        // so it stays while any engine is still listening.
+        private fun unregisterInboxObserverIfUnused() {
+            if (activePlugins.none { it.eventSink != null }) {
+                InboxBridge.unregisterChangeObserver()
+            }
+        }
+
+        private fun waitingForUi(): Boolean =
+            instance?.attachedToActivity != true && activePlugins.any { it.attachedToActivity && !it.eventStreamCancelled }
+
+        private fun replayCachedEvents(sink: EventChannel.EventSink) {
+            cachedSilentPush?.let { sink.success(it) }
+            cachedSilentPush = null
+            cachedOpenedNotification?.let { sink.success(it) }
+            cachedOpenedNotification = null
+            cachedPushAction?.let { sink.success(it) }
+            cachedPushAction = null
+        }
+
+        // Sends to the primary engine, or returns false if delivery must wait.
+        private fun emitToPrimary(payload: Map<String, Any?>): Boolean {
+            if (waitingForUi()) return false
+            val sink = instance?.eventSink ?: return false
+            sink.success(payload)
+            return true
+        }
+
+        private fun emitOrCachePushAction(payload: Map<String, Any?>) {
+            if (!emitToPrimary(payload)) {
+                Registry.log.verbose("Flutter not ready. Caching push action event.")
+                cachedPushAction = payload
+            }
+        }
+
+        /** Delivers or holds a web-link tap from the native trampoline. Main thread only. */
+        internal fun onWebLinkTap(
+            intent: Intent,
+            url: String,
+        ) = emitOrCachePushAction(webLinkTapPayload(intent, url))
+
+        /**
+         * Maps a web-link tap to the iOS push-action payload: `push_action_button_tapped` for an
+         * `open_url` button, else `push_open_web_url`.
+         */
+        internal fun webLinkTapPayload(
+            intent: Intent,
+            url: String,
+        ): Map<String, Any?> {
+            val buttonId =
+                intent.getStringExtra(Constants.PACKAGE_PREFIX + "Button ID")
+                    ?: return mapOf("type" to "push_open_web_url", "data" to mapOf("url" to url))
+            val data = mutableMapOf<String, Any?>("id" to buttonId, "action" to "open_url", "url" to url)
+            intent.getStringExtra(Constants.PACKAGE_PREFIX + "Button Label")?.let { data["label"] = it }
+            return mapOf("type" to "push_action_button_tapped", "data" to data)
+        }
     }
 
     override fun onAttachedToEngine(
         @NonNull flutterPluginBinding: FlutterPlugin.FlutterPluginBinding,
     ) {
-        // Never take delivery away from an engine that already has a live Dart
-        // listener. A host using firebase_messaging's onBackgroundMessage gets a
-        // second FlutterEngine for the background isolate, which auto-registers
-        // this plugin; that instance never subscribes to the EventChannel, so
-        // letting it claim `instance` would strand every event.
-        if (instance?.eventSink == null) {
-            instance = this
-        }
         applicationContext = flutterPluginBinding.applicationContext
+        activePlugins.add(this)
+        selectInstance()
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "klaviyo_sdk")
         channel.setMethodCallHandler(this)
 
@@ -130,17 +220,15 @@ class KlaviyoFlutterSdkPlugin :
                 override fun onListen(
                     arguments: Any?,
                     events: EventChannel.EventSink?,
-                ) {
-                    eventSink = events
-                    // Whichever engine has a live Dart listener owns event delivery.
-                    instance = this@KlaviyoFlutterSdkPlugin
-                    // Replay a silent push that arrived before Flutter subscribed.
-                    cachedSilentPush?.let { events?.success(it) }
-                    cachedSilentPush = null
-                }
+                ) = attachEventSink(events)
 
                 override fun onCancel(arguments: Any?) {
                     eventSink = null
+                    eventStreamCancelled = true
+                    selectInstance()
+                    // Stop collecting the native inbox signal once no engine is
+                    // listening, so the listener does not outlive the engines.
+                    unregisterInboxObserverIfUnused()
                     // The Dart side keeps a permanent auth-event listener, so this
                     // fires at engine teardown. Tear the auth bridge down here too
                     // (parity with iOS onCancel) so in-flight requests fail promptly
@@ -149,6 +237,65 @@ class KlaviyoFlutterSdkPlugin :
                 }
             },
         )
+
+        observeFirstResume()
+    }
+
+    private fun applicationOrNull(): Application? = applicationContext as? Application
+
+    private fun unregisterFirstResumeObserver() {
+        val callbacks = lifecycleCallbacks ?: return
+        lifecycleCallbacks = null
+        applicationOrNull()?.unregisterActivityLifecycleCallbacks(callbacks)
+    }
+
+    private fun observeFirstResume() {
+        if (lifecycleCallbacks != null || firstResumeOccurred) return
+        val application = applicationOrNull() ?: return
+        val callbacks =
+            object : Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(activity: Activity) {
+                    firstResumeOccurred = true
+                    application.unregisterActivityLifecycleCallbacks(this)
+                    lifecycleCallbacks = null
+                }
+
+                override fun onActivityCreated(
+                    activity: Activity,
+                    savedInstanceState: Bundle?,
+                ) = Unit
+
+                override fun onActivityStarted(activity: Activity) = Unit
+
+                override fun onActivityPaused(activity: Activity) = Unit
+
+                override fun onActivityStopped(activity: Activity) = Unit
+
+                override fun onActivitySaveInstanceState(
+                    activity: Activity,
+                    outState: Bundle,
+                ) = Unit
+
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            }
+        lifecycleCallbacks = callbacks
+        application.registerActivityLifecycleCallbacks(callbacks)
+    }
+
+    internal fun attachEventSink(events: EventChannel.EventSink?) {
+        eventSink = events
+        eventStreamCancelled = false
+        selectInstance()
+        // Inbox invalidation is best-effort and payload-free: each native change
+        // becomes one `inbox_changed` event. No caching — a missed change is
+        // covered by the consumer's fetch-on-startup and fetch-on-resume.
+        //
+        // The bridge collects the native signal off the main thread (so no store
+        // work lands here) and invokes this on the main thread, so the sink is
+        // touched only from the main thread.
+        InboxBridge.registerChangeObserver {
+            instance?.eventSink?.success(mapOf("type" to "inbox_changed"))
+        }
     }
 
     override fun onMethodCall(
@@ -302,6 +449,11 @@ class KlaviyoFlutterSdkPlugin :
                     // Add value if provided
                     (eventJson?.get("value") as? Number)?.let { value ->
                         event = event.setValue(value.toDouble())
+                    }
+
+                    // Add valueCurrency if provided
+                    (eventJson?.get("value_currency") as? String)?.let { valueCurrency ->
+                        event = event.setValueCurrency(valueCurrency)
                     }
 
                     // Add uniqueId if provided
@@ -485,7 +637,7 @@ class KlaviyoFlutterSdkPlugin :
                         }
 
                         Handler(Looper.getMainLooper()).post {
-                            eventSink?.success(
+                            instance?.eventSink?.success(
                                 mapOf(
                                     "type" to "form_lifecycle_event",
                                     "data" to data,
@@ -500,6 +652,51 @@ class KlaviyoFlutterSdkPlugin :
                     result.error("FORMS_NOT_AVAILABLE", e.message, null)
                 } catch (e: Exception) {
                     result.error("FORMS_ERROR", "Failed to register for in-app forms", e.message)
+                }
+            }
+
+            "startFormsPreview" -> {
+                try {
+                    val token = call.argument<String>("token")
+                    if (token == null) {
+                        result.error("INVALID_ARGUMENTS", "A forms preview token is required", null)
+                    } else {
+                        Klaviyo.startFormsPreview(token)
+                        result.success(null)
+                    }
+                } catch (e: MissingKlaviyoModule) {
+                    Registry.log.error("Forms not available: forms module not included", e)
+                    result.error("FORMS_NOT_AVAILABLE", e.message, null)
+                } catch (e: Exception) {
+                    result.error("FORMS_ERROR", "Failed to start the forms preview", null)
+                }
+            }
+
+            "handleFormsPreviewLink" -> {
+                try {
+                    val url = call.argument<String>("url")
+                    if (url == null) {
+                        result.error("INVALID_ARGUMENTS", "A forms preview link URL is required", null)
+                    } else {
+                        result.success(Klaviyo.handleFormsPreviewLink(Uri.parse(url)))
+                    }
+                } catch (e: MissingKlaviyoModule) {
+                    Registry.log.error("Forms not available: forms module not included", e)
+                    result.error("FORMS_NOT_AVAILABLE", e.message, null)
+                } catch (e: Exception) {
+                    result.error("FORMS_ERROR", "Failed to handle the forms preview link", null)
+                }
+            }
+
+            "endFormsPreview" -> {
+                try {
+                    Klaviyo.endFormsPreview()
+                    result.success(null)
+                } catch (e: MissingKlaviyoModule) {
+                    Registry.log.error("Forms not available: forms module not included", e)
+                    result.error("FORMS_NOT_AVAILABLE", e.message, null)
+                } catch (e: Exception) {
+                    result.error("FORMS_ERROR", "Failed to end the forms preview", null)
                 }
             }
 
@@ -698,9 +895,15 @@ class KlaviyoFlutterSdkPlugin :
                 result.success(Registry.log.logLevel != Log.Level.None)
             }
 
+            "getInitialPushNotification" -> {
+                result.success(initialPushNotification)
+            }
+
             "resetProfile" -> {
                 try {
                     Klaviyo.resetProfile()
+                    initialPushNotification = null
+                    cachedPushAction = null
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("RESET_ERROR", "Failed to reset profile", e.message)
@@ -713,6 +916,108 @@ class KlaviyoFlutterSdkPlugin :
                 result.success(null)
             }
 
+            "fetchInboxPage" -> {
+                // Dart sends an int as an Int or a Long by magnitude. Narrow it
+                // within the Int range so a 64-bit size reaches the native 1..100
+                // clamp instead of failing the cast.
+                val pageSize =
+                    call
+                        .argument<Number>("pageSize")
+                        ?.toLong()
+                        ?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())
+                        ?.toInt()
+                        ?: InboxBridge.DEFAULT_PAGE_SIZE
+                val cursor = call.argument<String>("cursor")
+                val readFilter = call.argument<String>("readFilter")
+                val archiveFilter = call.argument<String>("archiveFilter")
+                deliverInboxResult(result) { done ->
+                    InboxBridge.fetchPage(
+                        pageSize = pageSize,
+                        cursor = cursor,
+                        readFilter = readFilter,
+                        archiveFilter = archiveFilter,
+                        onResult = done,
+                    )
+                }
+            }
+
+            "fetchInboxUnreadCount" -> {
+                deliverInboxResult(result) { done ->
+                    InboxBridge.fetchUnreadCount(done)
+                }
+            }
+
+            "updateInboxMessageState" -> {
+                val messageId = call.argument<String>("messageId")
+                val state = call.argument<String>("state")
+                if (messageId == null || state == null) {
+                    result.error(
+                        "INVALID_ARGUMENTS",
+                        "An inbox message id and state are required",
+                        null,
+                    )
+                    return
+                }
+                deliverInboxResult(result) { done ->
+                    InboxBridge.updateMessageState(messageId, state, done)
+                }
+            }
+
+            "trackInboxMessageClick" -> {
+                val messageId = call.argument<String>("messageId")
+                if (messageId.isNullOrBlank()) {
+                    result.error(
+                        "INVALID_ARGUMENTS",
+                        "An inbox message id is required",
+                        null,
+                    )
+                    return
+                }
+                val actionId = call.argument<String>("actionId")
+                val properties = call.argument<Map<*, *>>("properties")
+                deliverInboxResult(result) { done ->
+                    InboxBridge.trackMessageClick(messageId, actionId, properties, done)
+                }
+            }
+
+            "updateInboxMessageStates" -> {
+                val state = call.argument<String>("state")
+                val filter = call.argument<Map<*, *>>("filter")
+                if (state == null || filter == null) {
+                    result.error(
+                        "INVALID_ARGUMENTS",
+                        "An inbox state and filter are required",
+                        null,
+                    )
+                    return
+                }
+                deliverInboxResult(result) { done ->
+                    InboxBridge.updateMessageStates(state, filter, done)
+                }
+            }
+
+            "updateInboxMessageStatesByIds" -> {
+                val state = call.argument<String>("state")
+                val messageIds = call.argument<List<String>>("messageIds")
+                if (state == null || messageIds == null) {
+                    result.error(
+                        "INVALID_ARGUMENTS",
+                        "An inbox state and message ids are required",
+                        null,
+                    )
+                    return
+                }
+                deliverInboxResult(result) { done ->
+                    InboxBridge.updateMessageStatesByIds(state, messageIds, done)
+                }
+            }
+
+            "clearInbox" -> {
+                deliverInboxResult(result) { done ->
+                    InboxBridge.clearAll(done)
+                }
+            }
+
             "handleUniversalTrackingLink" -> {
                 val url = call.argument<String>("url")
 
@@ -720,6 +1025,12 @@ class KlaviyoFlutterSdkPlugin :
                     if (url == null) {
                         result.error("INVALID_URL", "URL cannot be null", null)
                         return
+                    }
+
+                    if (!Registry.isRegistered<Config>()) {
+                        // Before initialize(), registers the application context and API
+                        // client that the native SDK needs to resolve the link.
+                        Klaviyo.registerForLifecycleCallbacks(applicationContext)
                     }
 
                     val isKlaviyoLink = Klaviyo.handleUniversalTrackingLink(url)
@@ -731,6 +1042,31 @@ class KlaviyoFlutterSdkPlugin :
 
             else -> {
                 result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * Runs a Mobile Inbox call and reports the outcome to Dart.
+     *
+     * The native inbox module does its store work off the main thread and
+     * delivers each result on the main thread, so nothing here puts database
+     * work on the main thread. Failures are mapped onto the Dart-facing error
+     * codes inside the bridge.
+     */
+    private fun <T> deliverInboxResult(
+        result: Result,
+        call: ((InboxBridgeResult<T>) -> Unit) -> Unit,
+    ) {
+        call { outcome ->
+            when (outcome) {
+                is InboxBridgeResult.Success -> {
+                    result.success(outcome.value)
+                }
+
+                is InboxBridgeResult.Failure -> {
+                    result.error(outcome.code, outcome.message, null)
+                }
             }
         }
     }
@@ -805,14 +1141,21 @@ class KlaviyoFlutterSdkPlugin :
         @NonNull binding: FlutterPlugin.FlutterPluginBinding,
     ) {
         channel.setMethodCallHandler(null)
-        if (instance === this) {
-            instance = null
-        }
+        activePlugins.remove(this)
         eventSink = null
+        selectInstance()
+        unregisterFirstResumeObserver()
+        // Unregister the inbox change listener once no engine is listening, so
+        // the native SDK stops retaining it. onCancel normally does this
+        // already; repeating it here covers an engine that detaches without
+        // cancelling the stream, and is idempotent.
+        unregisterInboxObserverIfUnused()
         // Unregister the auth token provider so the Klaviyo singleton stops
         // retaining (and invoking) this now-detached plugin instance's bridge
         // lambda after the engine is gone, and drain pending callbacks.
         tearDownAuthTokenProvider("Flutter engine detached")
+        // The form lifecycle handler is process-wide; only remove it once no engine remains.
+        if (activePlugins.isNotEmpty()) return
         try {
             Klaviyo.unregisterFormLifecycleHandler()
         } catch (_: MissingKlaviyoModule) {
@@ -840,7 +1183,7 @@ class KlaviyoFlutterSdkPlugin :
             )
 
         Handler(Looper.getMainLooper()).post {
-            eventSink?.let { it.success(payload) } ?: run {
+            if (!emitToPrimary(payload)) {
                 Registry.log.verbose("Flutter not ready. Caching silent push event.")
                 cachedSilentPush = payload
             }
@@ -851,39 +1194,48 @@ class KlaviyoFlutterSdkPlugin :
     @OptIn(AdvancedAPI::class)
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        attachedToActivity = true
+        selectInstance()
 
         Registry.lifecycleMonitor.assignCurrentActivity(binding.activity)
 
         // Handle the intent that launched this activity (cold start)
+        val isLaunch = !launchIntentHandled
+        launchIntentHandled = true
         binding.activity.intent?.let { intent ->
-            handleIntent(intent)
+            handleIntent(intent, isLaunch)
         }
 
         // Listen for new intents (warm start)
         binding.addOnNewIntentListener { intent ->
-            handleIntent(intent)
+            handleIntent(intent, isLaunchTap(intent))
             false // Return false to allow other listeners
         }
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
         activity = null
+        selectInstance()
     }
 
     @OptIn(AdvancedAPI::class)
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
         activity = binding.activity
+        attachedToActivity = true
+        selectInstance()
 
         Registry.lifecycleMonitor.assignCurrentActivity(binding.activity)
 
         binding.addOnNewIntentListener { intent ->
-            handleIntent(intent)
+            handleIntent(intent, isLaunchTap(intent))
             false
         }
     }
 
     override fun onDetachedFromActivity() {
         activity = null
+        attachedToActivity = false
+        selectInstance()
     }
 
     // Fallback when logging is enabled but no prior level was captured (e.g. it
@@ -920,7 +1272,19 @@ class KlaviyoFlutterSdkPlugin :
         valueOf: (String) -> T,
     ): Set<T>? = (json[key] as? List<*>)?.map { valueOf((it as String).uppercase()) }?.toSet()
 
-    private fun handleIntent(intent: Intent) {
+    /**
+     * Whether a tap arriving through `onNewIntent` should be recorded as the launch tap.
+     *
+     * The process can be killed while its task stays in Recents. The reused Activity keeps its
+     * original launcher intent, so the tap arrives before the activity's first resume.
+     */
+    private fun isLaunchTap(intent: Intent): Boolean =
+        !firstResumeOccurred && initialPushNotification == null && intent.isKlaviyoNotificationIntent
+
+    internal fun handleIntent(
+        intent: Intent,
+        isLaunch: Boolean = false,
+    ) {
         try {
             // com.klaviyo.push.automatic_push_open_tracking gates only this native-backend
             // "Opened Push" tracking call, not the Dart event emission below, which stays
@@ -935,6 +1299,13 @@ class KlaviyoFlutterSdkPlugin :
             // this whole handler via the catch below on a genuine cold start.
             if (!applicationContext.hasManifestKey(Constants.AUTOMATIC_PUSH_OPEN_TRACKING)) {
                 Klaviyo.handlePush(intent)
+            }
+
+            // Reopening from Recents hands back the original launch intent, including
+            // after process death, so it is not emitted to Dart as a new open.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+                Registry.log.verbose("Not emitting push open for intent relaunched from history")
+                return
             }
 
             val extras = intent.extras
@@ -959,13 +1330,17 @@ class KlaviyoFlutterSdkPlugin :
 
                 Registry.log.verbose("Push notification opened: $notificationData")
 
-                eventSink?.success(
+                val openedPayload =
                     mapOf(
                         "type" to "push_notification_opened",
                         "data" to notificationData,
-                    ),
-                )
+                    )
+                if (isLaunch) {
+                    initialPushNotification = openedPayload
+                }
+                emitOrCacheOpenedNotification(openedPayload)
 
+                cachedPushAction = null
                 forwardActionButtonTap(notificationData)
             }
         } catch (e: Exception) {
@@ -1005,11 +1380,18 @@ class KlaviyoFlutterSdkPlugin :
         (notificationData["Button Label"] as? String)?.let { data["label"] = it }
         (notificationData["Button Link"] as? String)?.let { data["url"] = it }
 
-        eventSink?.success(
+        emitOrCachePushAction(
             mapOf(
                 "type" to "push_action_button_tapped",
                 "data" to data,
             ),
         )
+    }
+
+    private fun emitOrCacheOpenedNotification(payload: Map<String, Any?>) {
+        if (!emitToPrimary(payload)) {
+            Registry.log.verbose("Flutter not ready. Caching notification open event.")
+            cachedOpenedNotification = payload
+        }
     }
 }

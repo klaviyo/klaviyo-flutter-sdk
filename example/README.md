@@ -46,6 +46,9 @@ When you first launch the app, you'll see an **API Key input field** at the top:
 ### 🎯 In-App Forms
 - **Register for Forms**: Enable in-app forms that will show automatically based on Klaviyo targeting
 
+### 📥 Mobile Inbox
+- **Inbox tab**: Page through the pushes this device has captured, filter by read and archive state, and mark messages read or archived
+
 ### ⚙️ Configuration
 - **Set Log Level**: Change the verbosity of SDK logging
 
@@ -77,10 +80,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 #### iOS
 
-1. If the app builds with CocoaPods, add to `ios/Podfile` (before `flutter_install_all_ios_pods`). Swift Package Manager builds always link `KlaviyoLocation`, so skip this step for them:
-   ```ruby
-   ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'
-   ```
+1. The example builds with Swift Package Manager, which always links `KlaviyoLocation`, so there's no flag to set. (In your own app, CocoaPods builds need `ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'` in `ios/Podfile`; see the main README.)
 
 2. Add location permission descriptions and the `location` background mode to `ios/Runner/Info.plist`. Without `location` under `UIBackgroundModes`, iOS won't allow background location updates, so geofencing won't start:
    ```xml
@@ -98,7 +98,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 3. Rebuild:
    ```bash
-   cd ios && rm -rf Pods Podfile.lock && pod install && cd .. && flutter clean && flutter run
+   flutter clean && flutter run
    ```
 
 ### Expected Behavior
@@ -130,20 +130,31 @@ cat app/build/intermediates/merged_manifests/debug/AndroidManifest.xml | grep AC
 # Expected: Shows the permission line
 ```
 
-#### iOS Pod Verification
+#### iOS Package Verification
 
 ```bash
-# Default (should NOT include location pod)
-cd ios && pod install
-pod list | grep KlaviyoLocation
-# Expected: No output (pod not installed)
-
-# With ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'
-# (Add ENV line to Podfile first)
-cd ios && rm -rf Pods Podfile.lock && pod install
-pod list | grep KlaviyoLocation
-# Expected: Shows KlaviyoLocation with version number
+flutter build ios --no-codesign
+grep -o '"identity" : "klaviyo-swift-sdk"' ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+# Expected: klaviyo-swift-sdk is resolved; KlaviyoLocation is one of its products and is always linked
 ```
+
+## Testing Mobile Inbox
+
+The Inbox tab reads pushes that the native SDK captured on this device. Capture happens in the app's Notification Service Extension, not in the Flutter plugin.
+
+### Android
+
+`example/android/gradle.properties` sets `klaviyoIncludeInbox=true`, because the Mobile Inbox module is not included by default.
+
+### iOS
+
+1. The example builds with Swift Package Manager, which always links `KlaviyoInbox`, so there's no flag to set. (In your own app, CocoaPods builds need `ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'` in `ios/Podfile`; see the main README.)
+
+2. The example's Notification Service Extension links `KlaviyoInboxExtension` and calls `KlaviyoInboxExtensionSDK.capture(userInfo:)` before the rich push handling. Without that, nothing is captured.
+
+3. Build with `xcodebuild` or a signed build, not `flutter build ios --no-codesign`. An unsigned build embeds no entitlements, so the app has no App Group and every Inbox call fails with a storage error.
+
+4. Send a push with `mutable-content: 1` and a `_k` object carrying `tm` and `c`. It then appears in the Inbox tab.
 
 ## Push Notification Testing
 

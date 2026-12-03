@@ -16,10 +16,17 @@ import 'tabs/forms_tab.dart';
 import 'tabs/push_tab.dart';
 import 'tabs/geofencing_tab.dart';
 import 'tabs/auth_tab.dart';
+import 'tabs/inbox_tab.dart';
 import 'screens/configure_auth_response.dart';
 import 'widgets/test_id.dart';
 
 final _logger = Logger('KlaviyoExample');
+
+final RegExp _formsPreviewTokenLogPattern =
+    RegExp('([?&#]$formsPreviewTokenKey=)[^&#]*');
+
+String _redactFormsPreviewToken(String url) =>
+    url.replaceAll(_formsPreviewTokenLogPattern, '\$1REDACTED');
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -249,6 +256,12 @@ final GoRouter _router = GoRouter(
           ),
         ),
         GoRoute(
+          path: '/inbox',
+          pageBuilder: (context, state) => const NoTransitionPage(
+            child: InboxTab(),
+          ),
+        ),
+        GoRoute(
           path: '/geofencing',
           pageBuilder: (context, state) => const NoTransitionPage(
             child: GeofencingTab(),
@@ -273,13 +286,20 @@ final GoRouter _router = GoRouter(
   ],
   redirect: (context, state) async {
     final url = state.uri.toString();
-    _logger.info('Redirect called with URL: $url');
+    _logger.info('Redirect called with URL: ${_redactFormsPreviewToken(url)}');
     _logger.fine(
       'URI scheme: ${state.uri.scheme}, path: ${state.uri.path}',
     );
 
-    // Handle Klaviyo universal tracking links
     final klaviyo = KlaviyoSDK();
+
+    // Start a draft in-app forms preview from the form editor's QR code or
+    // copied preview link, then stay on the current page.
+    final previewStarted = await klaviyo.handleFormsPreviewLink(state.uri);
+    _logger.info('Forms preview link handled: $previewStarted');
+    if (previewStarted) return state.matchedLocation;
+
+    // Handle Klaviyo universal tracking links
     if (klaviyo.isInitialized) {
       _logger.fine('Checking if tracking link...');
       final isTrackingLink = klaviyo.handleUniversalTrackingLink(url);
@@ -412,6 +432,14 @@ class ScaffoldWithNavBar extends StatelessWidget {
           ),
           BottomNavigationBarItem(
             icon: TestId(
+              'nav_inbox_tab',
+              merge: false,
+              child: const Icon(Icons.inbox),
+            ),
+            label: 'Inbox',
+          ),
+          BottomNavigationBarItem(
+            icon: TestId(
               'nav_auth_tab',
               merge: false,
               child: const Icon(Icons.vpn_key),
@@ -440,8 +468,11 @@ class ScaffoldWithNavBar extends StatelessWidget {
     if (location.startsWith('/geofencing')) {
       return 4;
     }
-    if (location.startsWith('/auth')) {
+    if (location.startsWith('/inbox')) {
       return 5;
+    }
+    if (location.startsWith('/auth')) {
+      return 6;
     }
     return 0;
   }
@@ -464,6 +495,9 @@ class ScaffoldWithNavBar extends StatelessWidget {
         context.go('/geofencing');
         break;
       case 5:
+        context.go('/inbox');
+        break;
+      case 6:
         context.go('/auth');
         break;
     }

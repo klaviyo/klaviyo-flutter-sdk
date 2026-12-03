@@ -3,6 +3,9 @@ import Flutter
 #if canImport(KlaviyoForms)
 import KlaviyoForms
 #endif
+#if canImport(KlaviyoInbox)
+import KlaviyoInbox
+#endif
 import KlaviyoSwift
 #if canImport(KlaviyoLocation)
 @_spi(KlaviyoPrivate) import KlaviyoLocation
@@ -27,7 +30,25 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     /// Singleton instance to allow the Host App's AppDelegate to forward events manually.
     public static let shared = KlaviyoFlutterSdkPlugin()
 
-    private var eventSink: FlutterEventSink?
+    /// Event sinks of engines whose Dart side is listening, in listen order.
+    private var engineSinks: [EngineSink] = []
+    private let registeredEngines = NSHashTable<EngineEventStream>.weakObjects()
+
+    /// The primary engine receives every event: the first listening engine that
+    /// has a view controller, or the first listening engine if none has one.
+    private var primarySink: EngineSink? {
+        engineSinks.first { $0.hasViewController() } ?? engineSinks.first
+    }
+
+    private var eventSink: FlutterEventSink? {
+        primarySink?.sink
+    }
+
+    private var waitingForUI: Bool {
+        primarySink?.hasViewController() != true && registeredEngines.allObjects.contains { $0.waitingForUI }
+    }
+
+    private static var didAddApplicationDelegate = false
 
     // Cache values to handle the race condition where the value arrives
     // before Flutter has finished initializing the EventChannel.
@@ -36,6 +57,18 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     private var cachedOpenedNotification: [String: Any]?
     private var cachedSilentPush: [String: Any]?
     private var cachedPushAction: [String: Any]?
+
+    /// The task forwarding native inbox changes to Dart, when the inbox module
+    /// is in this build.
+    private var inboxChangeTask: Task<Void, Never>?
+
+    // The `push_notification_opened` payload for the tap that launched the app,
+    // recorded from the first notification response delivered before the app first
+    // became active. Read by getInitialPushNotification; not cleared by onListen.
+    private var initialPushNotification: [String: Any]?
+    private var hasBecomeActive = false
+    private var launchResponseRecorded = false
+    private var activationObserver: NSObjectProtocol?
 
     // MARK: - Flutter Plugin Registration
 
@@ -48,13 +81,43 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
         registrar.addMethodCallDelegate(instance, channel: channel)
 
         // 2. Setup Event Channel (For Data Streams: tokens, opened notifications)
+        // Each engine gets its own stream handler; the shared instance routes events
+        // to the primary engine. Publishing it delivers the engine's detach callback.
         let eventChannel = FlutterEventChannel(name: "klaviyo_events", binaryMessenger: registrar.messenger())
-        eventChannel.setStreamHandler(instance)
+        let engineStream = EngineEventStream(registrar: registrar)
+        instance.registeredEngines.add(engineStream)
+        eventChannel.setStreamHandler(engineStream)
+        registrar.publish(engineStream)
 
-        // 3. Register as Application Delegate
+        // 3. Register as Application Delegate, once per process
         // This allows us to automatically intercept 'didRegisterForRemoteNotifications'
         // without requiring code in the Host App's AppDelegate.
-        registrar.addApplicationDelegate(instance)
+        if !didAddApplicationDelegate {
+            didAddApplicationDelegate = true
+            registrar.addApplicationDelegate(instance)
+        }
+
+        // 4. Track when the app first becomes active, to tell the launch tap apart from later taps.
+        instance.observeFirstActivation()
+    }
+
+    private func observeFirstActivation() {
+        if Thread.isMainThread, UIApplication.shared.applicationState == .active {
+            hasBecomeActive = true
+        }
+        guard activationObserver == nil, !hasBecomeActive else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.hasBecomeActive = true
+            if let observer = self.activationObserver {
+                NotificationCenter.default.removeObserver(observer)
+                self.activationObserver = nil
+            }
+        }
     }
 }
 
@@ -168,11 +231,13 @@ extension KlaviyoFlutterSdkPlugin {
             }
             let properties = eventData["properties"] as? [String: Any] ?? [:]
             let value = eventData["value"] as? Double
+            let valueCurrency = eventData["value_currency"] as? String
             let uniqueId = eventData["unique_id"] as? String
             let event = Event(
                 name: .customEvent(name),
                 properties: properties,
                 value: value,
+                valueCurrency: valueCurrency,
                 uniqueId: uniqueId
             )
             KlaviyoSDK().create(event: event)
@@ -247,6 +312,68 @@ extension KlaviyoFlutterSdkPlugin {
                     configuration: InAppFormsConfig(sessionTimeoutDuration: sessionTimeout)
                 )
                 self.subscribeToFormLifecycleEvents()
+            }
+            result(nil)
+            #else
+            result(FlutterError(
+                code: "FORMS_NOT_AVAILABLE",
+                message: "In-App Forms requires the forms module. " +
+                    "Ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile.",
+                details: nil
+            ))
+            #endif
+
+        case "startFormsPreview":
+            #if canImport(KlaviyoForms)
+            guard let token = (call.arguments as? [String: Any])?["token"] as? String else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "A forms preview token is required",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                KlaviyoSDK().startFormsPreview(token)
+            }
+            result(nil)
+            #else
+            result(FlutterError(
+                code: "FORMS_NOT_AVAILABLE",
+                message: "In-App Forms requires the forms module. " +
+                    "Ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile.",
+                details: nil
+            ))
+            #endif
+
+        case "handleFormsPreviewLink":
+            #if canImport(KlaviyoForms)
+            guard let urlString = (call.arguments as? [String: Any])?["url"] as? String,
+                  let link = URL(string: urlString)
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "A forms preview link URL is required",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                result(KlaviyoSDK().handleFormsPreviewLink(link))
+            }
+            #else
+            result(FlutterError(
+                code: "FORMS_NOT_AVAILABLE",
+                message: "In-App Forms requires the forms module. " +
+                    "Ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile.",
+                details: nil
+            ))
+            #endif
+
+        case "endFormsPreview":
+            #if canImport(KlaviyoForms)
+            Task { @MainActor in
+                KlaviyoSDK().endFormsPreview()
             }
             result(nil)
             #else
@@ -344,8 +471,12 @@ extension KlaviyoFlutterSdkPlugin {
         case "respondToAuthTokenRequest":
             handleRespondToAuthTokenRequest(call: call, result: result)
 
+        case "getInitialPushNotification":
+            result(initialPushNotification)
+
         case "resetProfile":
             KlaviyoSDK().resetProfile()
+            initialPushNotification = nil
             result(nil)
 
         case "setBadgeCount":
@@ -363,6 +494,220 @@ extension KlaviyoFlutterSdkPlugin {
             }
             KlaviyoSDK().setBadgeCount(count)
             result(nil)
+
+        case "fetchInboxPage":
+            #if canImport(KlaviyoInbox)
+            let args = call.arguments as? [String: Any]
+            let pageSize = args?["pageSize"] as? Int ?? InboxQuery.defaultPageSize
+            // The cursor is opaque: forward the token verbatim, never parse it.
+            // Native validation is what rejects a token from another inbox or
+            // one issued under different filters.
+            let cursor = (args?["cursor"] as? String).map { InboxCursor(token: $0) }
+            guard let readFilter = Self.inboxReadFilter(
+                from: args?["readFilter"] as? String
+            ) else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox read filter",
+                    details: nil
+                ))
+                return
+            }
+            guard let archiveFilter = Self.inboxArchiveFilter(
+                from: args?["archiveFilter"] as? String
+            ) else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox archive filter",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    let page = try await KlaviyoSDK().mobileInbox.fetchPage(
+                        InboxQuery(
+                            pageSize: pageSize,
+                            cursor: cursor,
+                            readFilter: readFilter,
+                            archiveFilter: archiveFilter
+                        )
+                    )
+                    result(Self.bridgeMap(for: page))
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "fetchInboxUnreadCount":
+            #if canImport(KlaviyoInbox)
+            Task { @MainActor in
+                do {
+                    result(try await KlaviyoSDK().mobileInbox.fetchUnreadCount())
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "updateInboxMessageState":
+            #if canImport(KlaviyoInbox)
+            guard let args = call.arguments as? [String: Any],
+                  let messageId = args["messageId"] as? String,
+                  let state = args["state"] as? String
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "An inbox message id and state are required",
+                    details: nil
+                ))
+                return
+            }
+            guard let messageState = Self.inboxMessageState(from: state) else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox message state: \(state)",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "trackInboxMessageClick":
+            #if canImport(KlaviyoInbox)
+            guard let args = call.arguments as? [String: Any],
+                  let messageId = args["messageId"] as? String,
+                  !messageId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "An inbox message id is required",
+                    details: nil
+                ))
+                return
+            }
+            let actionId = args["actionId"] as? String
+            let properties = args["properties"] as? [String: Any] ?? [:]
+            Task { @MainActor in
+                do {
+                    result(try await KlaviyoSDK().mobileInbox.trackMessageClick(
+                        messageID: messageId,
+                        actionID: actionId,
+                        properties: properties
+                    ))
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "updateInboxMessageStates":
+            #if canImport(KlaviyoInbox)
+            guard let args = call.arguments as? [String: Any],
+                  let state = args["state"] as? String,
+                  let filter = args["filter"] as? [String: Any]
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "An inbox state and filter are required",
+                    details: nil
+                ))
+                return
+            }
+            guard let messageState = Self.inboxMessageState(from: state) else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox message state: \(state)",
+                    details: nil
+                ))
+                return
+            }
+            guard let readFilter = Self.inboxReadFilter(from: filter["readFilter"] as? String),
+                  let archiveFilter = Self.inboxArchiveFilter(from: filter["archiveFilter"] as? String)
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox filter",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    // A message already in this state is not matched, so a repeat returns 0.
+                    let changed = try await KlaviyoSDK().mobileInbox.setMessageState(
+                        messageState,
+                        matching: InboxFilter.where(read: readFilter, archive: archiveFilter)
+                    )
+                    result(changed)
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "updateInboxMessageStatesByIds":
+            #if canImport(KlaviyoInbox)
+            guard let args = call.arguments as? [String: Any],
+                  let state = args["state"] as? String,
+                  let messageIds = args["messageIds"] as? [String]
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "An inbox state and message ids are required",
+                    details: nil
+                ))
+                return
+            }
+            guard let messageState = Self.inboxMessageState(from: state) else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENTS",
+                    message: "Unknown inbox message state: \(state)",
+                    details: nil
+                ))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
+
+        case "clearInbox":
+            #if canImport(KlaviyoInbox)
+            Task { @MainActor in
+                do {
+                    result(try await KlaviyoSDK().mobileInbox.clearAll())
+                } catch {
+                    result(Self.inboxError(error))
+                }
+            }
+            #else
+            result(Self.inboxUnavailableError())
+            #endif
 
         case "handleUniversalTrackingLink":
             guard let args = call.arguments as? [String: Any],
@@ -395,8 +740,49 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
         withArguments arguments: Any?,
         eventSink events: @escaping FlutterEventSink
     ) -> FlutterError? {
-        eventSink = events
+        addListener(EngineSink(owner: ObjectIdentifier(self), sink: events) { false })
+        return nil
+    }
 
+    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        removeListener(ObjectIdentifier(self))
+        return nil
+    }
+
+    /// Adds an engine's sink and replays cached events if it becomes the primary.
+    fileprivate func addListener(_ engineSink: EngineSink) {
+        engineSinks.removeAll { $0.owner == engineSink.owner }
+        engineSinks.append(engineSink)
+        if primarySink?.owner == engineSink.owner {
+            // Inbox invalidation is best-effort and payload-free: each native
+            // change becomes one `inbox_changed` event. Nothing is cached — a
+            // missed change is covered by the consumer's fetch-on-startup and
+            // fetch-on-resume.
+            subscribeToInboxChanges()
+            replayCachedEvents(to: engineSink.sink)
+        }
+    }
+
+    /// Removes an engine's sink. If it was the primary, the next engine chosen by
+    /// `primarySink` takes over and the auth bridge is torn down.
+    fileprivate func removeListener(_ owner: ObjectIdentifier) {
+        let wasPrimary = primarySink?.owner == owner
+        engineSinks.removeAll { $0.owner == owner }
+        guard wasPrimary else { return }
+        // Stop forwarding native inbox changes once nothing is left to deliver
+        // to. While another engine still listens it becomes the primary, and
+        // the subscription follows `eventSink` to it.
+        if engineSinks.isEmpty {
+            cancelInboxChanges()
+        }
+        // The Dart side keeps a permanent auth-event listener, so this fires at
+        // engine teardown. Give parity with Android's onDetachedFromEngine:
+        // unregister the auth-token provider and fail any in-flight requests
+        // immediately rather than leaving them suspended until the SDK timeout.
+        unregisterAuthTokenProvider(reason: "Flutter engine detached")
+    }
+
+    private func replayCachedEvents(to events: FlutterEventSink) {
         // If we have cached values from early app launch, send them now.
         // This solves the race condition where values arrive before Flutter is ready.
         if let cachedToken = cachedToken {
@@ -407,6 +793,21 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
             events(cachedError)
             self.cachedError = nil
         }
+        replayCachedPushEvents(to: events)
+    }
+
+    fileprivate func releaseCachedPushEvents() {
+        guard let eventSink else { return }
+        replayCachedPushEvents(to: eventSink)
+    }
+
+    fileprivate func removeRegisteredEngine(_ engine: EngineEventStream) {
+        registeredEngines.remove(engine)
+        releaseCachedPushEvents()
+    }
+
+    private func replayCachedPushEvents(to events: FlutterEventSink) {
+        guard !waitingForUI else { return }
         if let cachedOpenedNotification = cachedOpenedNotification {
             events(cachedOpenedNotification)
             self.cachedOpenedNotification = nil
@@ -419,17 +820,54 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
             events(cachedPushAction)
             self.cachedPushAction = nil
         }
+    }
+}
+
+/// A listening engine's event sink.
+private struct EngineSink {
+    let owner: ObjectIdentifier
+    let sink: FlutterEventSink
+    let hasViewController: () -> Bool
+}
+
+/// Per-engine `klaviyo_events` stream handler that registers the engine's sink
+/// with the shared plugin.
+private final class EngineEventStream: NSObject, FlutterStreamHandler {
+    private weak var registrar: FlutterPluginRegistrar?
+    private var hasListened = false
+
+    var waitingForUI: Bool {
+        !hasListened && registrar?.viewController != nil
+    }
+
+    init(registrar: FlutterPluginRegistrar) {
+        self.registrar = registrar
+    }
+
+    func onListen(
+        withArguments arguments: Any?,
+        eventSink events: @escaping FlutterEventSink
+    ) -> FlutterError? {
+        hasListened = true
+        KlaviyoFlutterSdkPlugin.shared.addListener(
+            EngineSink(owner: ObjectIdentifier(self), sink: events) { [weak self] in
+                self?.registrar?.viewController != nil
+            }
+        )
         return nil
     }
 
-    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
-        eventSink = nil
-        // The Dart side keeps a permanent auth-event listener, so this fires at
-        // engine teardown. Give parity with Android's onDetachedFromEngine:
-        // unregister the auth-token provider and fail any in-flight requests
-        // immediately rather than leaving them suspended until the SDK timeout.
-        unregisterAuthTokenProvider(reason: "Flutter engine detached")
+    func onCancel(withArguments arguments: Any?) -> FlutterError? {
+        KlaviyoFlutterSdkPlugin.shared.removeListener(ObjectIdentifier(self))
+        KlaviyoFlutterSdkPlugin.shared.releaseCachedPushEvents()
         return nil
+    }
+
+    /// Called by the Flutter engine on deallocation for published values.
+    @objc(detachFromEngineForRegistrar:)
+    func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        KlaviyoFlutterSdkPlugin.shared.removeListener(ObjectIdentifier(self))
+        KlaviyoFlutterSdkPlugin.shared.removeRegisteredEngine(self)
     }
 }
 
@@ -507,6 +945,17 @@ extension KlaviyoFlutterSdkPlugin {
 
     public func handleNotificationResponse(_ response: UNNotificationResponse) {
         let userInfo = response.notification.request.content.userInfo
+        defer {
+            _ = KlaviyoSDK().handle(notificationResponse: response, withCompletionHandler: {})
+        }
+        if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+            if #available(iOS 14.0, *) {
+                Logger.klaviyoFlutterSDK.info("Push notification dismissed")
+            }
+            cachedOpenedNotification = nil
+            cachedPushAction = nil
+            return
+        }
         if #available(iOS 14.0, *) {
             Logger.klaviyoFlutterSDK.info("Push notification opened")
         }
@@ -517,8 +966,13 @@ extension KlaviyoFlutterSdkPlugin {
             "data": userInfo
         ]
 
+        if !hasBecomeActive, !launchResponseRecorded {
+            initialPushNotification = eventPayload
+            launchResponseRecorded = true
+        }
+
         // 2. Send to Flutter (or Cache if Flutter is asleep)
-        if let eventSink = eventSink {
+        if let eventSink = eventSink, !waitingForUI {
             eventSink(eventPayload)
         } else {
             if #available(iOS 14.0, *) {
@@ -530,11 +984,6 @@ extension KlaviyoFlutterSdkPlugin {
         // 3. Surface the open_url action / action-button tap as a typed push action
         // event, in parallel with the raw opened-notification event above.
         forwardPushAction(for: response, userInfo: userInfo)
-
-        // 4. Pass to Native Klaviyo SDK
-        // We pass a dummy completion handler because the Host App owns the real one.
-        // No-op: We let the host app finish the system callback
-        _ = KlaviyoSDK().handle(notificationResponse: response, withCompletionHandler: {})
     }
 
     /// Mirrors an `open_url` body tap or an action-button tap to Flutter as a
@@ -613,7 +1062,7 @@ extension KlaviyoFlutterSdkPlugin {
 
         guard let eventPayload else { return }
 
-        if let eventSink {
+        if let eventSink, !waitingForUI {
             eventSink(eventPayload)
         } else {
             if #available(iOS 14.0, *) {
@@ -639,7 +1088,7 @@ extension KlaviyoFlutterSdkPlugin {
         ]
 
         // Send to Flutter (or cache if Flutter is not ready)
-        if let eventSink = eventSink {
+        if let eventSink = eventSink, !waitingForUI {
             eventSink(eventPayload)
         } else {
             if #available(iOS 14.0, *) {
@@ -901,9 +1350,159 @@ extension KlaviyoFlutterSdkPlugin {
     }
 }
 
+// MARK: - Mobile Inbox
+
+#if canImport(KlaviyoInbox)
+extension KlaviyoFlutterSdkPlugin {
+    /// Maps the Dart wire value onto the native read filter.
+    static func inboxReadFilter(from wireValue: String?) -> InboxReadFilter? {
+        switch wireValue {
+        // An absent value keeps the native default rather than being an error.
+        case nil, "all": return .all
+        case "unread": return .unread
+        case "read": return .read
+        default: return nil
+        }
+    }
+
+    /// Maps the Dart wire value onto the native archive filter.
+    static func inboxArchiveFilter(from wireValue: String?) -> InboxArchiveFilter? {
+        switch wireValue {
+        // An absent value keeps the native default rather than being an error.
+        case nil, "active": return .active
+        case "archived": return .archived
+        case "all": return .all
+        default: return nil
+        }
+    }
+
+    /// Maps the Dart wire value onto the native state enum.
+    static func inboxMessageState(from wireValue: String) -> InboxMessageState? {
+        switch wireValue {
+        case "read": return .read
+        case "unread": return .unread
+        case "archived": return .archived
+        case "unarchived": return .unarchived
+        default: return nil
+        }
+    }
+
+    /// Maps a native inbox failure onto the Dart-facing error code.
+    static func inboxError(_ error: Error) -> FlutterError {
+        switch error {
+        case InboxError.invalidCursor:
+            return FlutterError(
+                code: "INBOX_INVALID_CURSOR",
+                message: "The inbox cursor is not from this inbox",
+                details: nil
+            )
+        default:
+            return FlutterError(
+                code: "INBOX_STORAGE_FAILURE",
+                message: "The inbox store could not complete the call",
+                details: nil
+            )
+        }
+    }
+
+    /// Serializes a page into the normalized bridge shape.
+    /// Serializes a page into the normalized bridge shape.
+    ///
+    /// Only the fields the Dart model declares are emitted — never a raw APNs
+    /// payload or a persistence type.
+    static func bridgeMap(for page: InboxPage) -> [String: Any?] {
+        [
+            "messages": page.messages.map { bridgeMap(for: $0) },
+            // The cursor is opaque: forward the native token verbatim.
+            "nextCursor": page.nextCursor?.token
+        ]
+    }
+
+    static func bridgeMap(for message: InboxMessage) -> [String: Any?] {
+        [
+            "id": message.id,
+            "title": message.title,
+            "body": message.body,
+            "defaultDestination": bridgeMap(for: message.defaultDestination),
+            "mediaUrl": message.mediaURL?.absoluteString,
+            "mediaType": message.mediaType,
+            "customData": message.customData,
+            "actions": message.actions.map { action in
+                [
+                    "id": action.id,
+                    "label": action.label,
+                    "destination": bridgeMap(for: action.destination)
+                ] as [String: Any?]
+            },
+            "sentAt": epochMillis(message.sentAt),
+            "receivedAt": epochMillis(message.receivedAt),
+            "collapseId": message.collapseID,
+            // The native badge is a struct; flatten it to the single integer the
+            // Dart model exposes, preferring the configured value and falling
+            // back to aps.badge.
+            "badge": message.badge.map { $0.value ?? $0.apsBadge } ?? nil,
+            "isRead": message.isRead,
+            "isArchived": message.isArchived,
+            "source": message.source.rawValue
+        ]
+    }
+
+    static func bridgeMap(for destination: InboxDestination) -> [String: Any?] {
+        ["type": destination.type.rawValue, "url": destination.url?.absoluteString]
+    }
+
+    /// Converts an optional date to epoch milliseconds, or nil.
+    static func epochMillis(_ date: Date?) -> Int? {
+        date.map { Int(($0.timeIntervalSince1970 * 1000).rounded()) }
+    }
+
+    /// Starts forwarding native inbox changes to Dart as payload-free
+    /// `inbox_changed` events, replacing any existing subscription.
+    ///
+    /// The native `changes` stream fires for a captured push, a message state
+    /// change, or a clear — in this process or the Notification Service
+    /// Extension. It carries no data, so Dart re-fetches whatever it shows.
+    func subscribeToInboxChanges() {
+        cancelInboxChanges()
+        inboxChangeTask = Task { @MainActor [weak self] in
+            for await _ in KlaviyoSDK().mobileInbox.changes {
+                guard let self else { return }
+                self.eventSink?(["type": "inbox_changed"])
+            }
+        }
+    }
+
+    /// Stops forwarding inbox changes.
+    func cancelInboxChanges() {
+        inboxChangeTask?.cancel()
+        inboxChangeTask = nil
+    }
+}
+
+#else
+extension KlaviyoFlutterSdkPlugin {
+    /// No-op: without the inbox module there is no change signal to forward.
+    func subscribeToInboxChanges() {}
+
+    func cancelInboxChanges() {}
+}
+#endif
+
 // MARK: - Helpers
 
 extension KlaviyoFlutterSdkPlugin {
+    /// The single "inbox module absent from this build" error, used by both the
+    /// inbox-enabled and inbox-disabled paths so the Dart-facing code and
+    /// message cannot drift apart.
+    static func inboxUnavailableError() -> FlutterError {
+        FlutterError(
+            code: "INBOX_UNAVAILABLE",
+            message: "Mobile Inbox requires the inbox module. " +
+                "Set KLAVIYO_INCLUDE_INBOX=true in your Podfile.",
+            details: nil
+        )
+    }
+
     enum SubscriptionParsingError: Error {
         case unknownConsentType(String)
     }
