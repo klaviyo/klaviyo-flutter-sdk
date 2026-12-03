@@ -42,6 +42,14 @@ internal object InboxBridge {
     ) = onResult(unavailable)
 
     /** @see updateMessageState, which reports the same unavailable result */
+    fun trackMessageClick(
+        messageId: String,
+        actionId: String?,
+        properties: Map<*, *>?,
+        onResult: (InboxBridgeResult<Boolean>) -> Unit,
+    ) = onResult(unavailable)
+
+    /** @see updateMessageState, which reports the same unavailable result */
     fun updateMessageStates(
         state: String,
         filter: Map<*, *>?,
