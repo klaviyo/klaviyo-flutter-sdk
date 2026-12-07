@@ -6,6 +6,7 @@
 
 - Push data now routes to `onPushData` in the foreground or `onBackgroundPushData` in the background. Register a handler with `onBackgroundPushData` to keep receiving background push data. Without a handler, background data is dropped. See the [migration guide](MIGRATION_GUIDE.md#migrating-to-v060).
 - Legacy `onPushNotification` emits `silent_push_received` only for qualifying foreground pushes, now including visible pushes with key/value pairs. It no longer emits background push data.
+- **iOS (CocoaPods): add Klaviyo's CocoaPods source to `ios/Podfile`.** This release needs native iOS SDK 5.7.0, which CocoaPods trunk does not carry. Add `source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'` and `source 'https://cdn.cocoapods.org/'` at the top of `ios/Podfile`, and use the same source for a `KlaviyoSwiftExtension` pod. Swift Package Manager apps are unaffected. See the [migration guide](MIGRATION_GUIDE.md).
 
 ### Added
 
@@ -70,7 +71,7 @@ These APIs are scheduled for removal in 1.0. Use the [migration table](MIGRATION
 
 ### Coming in 1.0
 
-- **iOS: Swift Package Manager becomes the primary install path in 1.0 (December).** CocoaPods trunk stops taking new releases on Dec 2, 2026. Starting with 1.0, the podspec is frozen at the last KlaviyoSwift version on trunk, so new native iOS fixes ship only through Swift Package Manager. SPM needs Flutter 3.41+. Apps on older Flutter versions can still install through CocoaPods, but they won't get native iOS updates. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+- **iOS: Swift Package Manager becomes the primary install path in 1.0 (December).** CocoaPods trunk is read-only (since Dec 2, 2026), so native iOS releases after 5.6.0 are served from Klaviyo's own CocoaPods source, until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager, which needs Flutter 3.41+. Apps on older Flutter versions can keep installing through CocoaPods, but they won't get native iOS updates after that. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 ## 0.5.0
 
