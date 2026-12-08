@@ -8,14 +8,18 @@ import android.os.Looper
 import com.klaviyo.analytics.Klaviyo
 import com.klaviyo.analytics.state.State
 import com.klaviyo.core.Constants
+import com.klaviyo.core.MissingKlaviyoModule
 import com.klaviyo.core.PushTapDestination
 import com.klaviyo.core.Registry
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
+import com.klaviyo.forms.startFormsPreview
 import com.klaviyo.forms.unregisterFormLifecycleHandler
+import com.klaviyo.forms.unregisterFromInAppForms
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
@@ -43,6 +47,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 class KlaviyoFlutterSdkPluginEngineTest {
@@ -73,8 +79,11 @@ class KlaviyoFlutterSdkPluginEngineTest {
             handlers[channel] = handler
         }
 
-        fun streamCall(method: String) {
-            val encoded = StandardMethodCodec.INSTANCE.encodeMethodCall(MethodCall(method, null))
+        fun streamCall(
+            method: String,
+            arguments: Map<String, Any>? = null,
+        ) {
+            val encoded = StandardMethodCodec.INSTANCE.encodeMethodCall(MethodCall(method, arguments))
             val message = ByteBuffer.allocateDirect(encoded.capacity()).order(ByteOrder.nativeOrder())
             encoded.rewind()
             message.put(encoded)
@@ -86,6 +95,7 @@ class KlaviyoFlutterSdkPluginEngineTest {
     private class Engine {
         val messenger = FakeMessenger()
         val plugin = KlaviyoFlutterSdkPlugin()
+        private val listenerEpoch = "listener-${System.identityHashCode(this)}"
         private val binding =
             mockk<FlutterPlugin.FlutterPluginBinding> {
                 every { applicationContext } returns RuntimeEnvironment.getApplication()
@@ -97,6 +107,8 @@ class KlaviyoFlutterSdkPluginEngineTest {
         fun detach() = plugin.onDetachedFromEngine(binding)
 
         fun listen() = messenger.streamCall("listen")
+
+        fun listenForForms() = messenger.streamCall("listen", mapOf("listenerEpoch" to listenerEpoch))
 
         fun cancel() = messenger.streamCall("cancel")
 
@@ -127,11 +139,20 @@ class KlaviyoFlutterSdkPluginEngineTest {
 
         fun webUrlOpens() = messenger.sent.filter { it["type"] == "push_open_web_url" }
 
-        fun registerForms() =
-            plugin.onMethodCall(
-                MethodCall("registerForInAppForms", mapOf("configuration" to mapOf("sessionTimeoutDuration" to 60))),
-                mockk<MethodChannel.Result>(relaxed = true),
-            )
+        fun call(
+            method: String,
+            arguments: Map<String, Any?>?,
+            result: MethodChannel.Result,
+        ) = plugin.onMethodCall(MethodCall(method, arguments), result)
+
+        fun registerForms(
+            configuration: Map<String, Any?>? = mapOf("sessionTimeoutDuration" to 60),
+            result: MethodChannel.Result = mockk(relaxed = true),
+        ) = call(
+            "registerForInAppForms",
+            mapOf("configuration" to configuration, "listenerEpoch" to listenerEpoch, "formsEpoch" to "forms-$listenerEpoch"),
+            result,
+        )
 
         fun formEvents() = messenger.sent.filter { it["type"] == "form_lifecycle_event" }
 
@@ -196,9 +217,66 @@ class KlaviyoFlutterSdkPluginEngineTest {
     }
 
     @Test
+    fun `registerForInAppForms maps the session timeout sentinel values`() {
+        val engine = attach()
+        engine.listenForForms()
+        val result = mockk<MethodChannel.Result>(relaxed = true)
+        val configs = mutableListOf<InAppFormsConfig>()
+        every { Klaviyo.registerForInAppForms(capture(configs)) } returns Klaviyo
+
+        engine.registerForms(mapOf("sessionTimeoutDuration" to 30), result)
+        engine.registerForms(mapOf("sessionTimeoutDuration" to -1), result)
+        engine.registerForms(mapOf("sessionTimeoutDuration" to 0), result)
+        engine.registerForms(null, result)
+
+        assertEquals(
+            listOf(30.seconds, INFINITE, 0.seconds, InAppFormsConfig.DEFAULT_SESSION_TIMEOUT),
+            configs.map { it.getSessionTimeoutDuration() },
+        )
+        verify(exactly = 4) { result.success(null) }
+        verify(exactly = 4) { Klaviyo.unregisterFormLifecycleHandler() }
+        verify(exactly = 4) { Klaviyo.registerFormLifecycleHandler(any()) }
+    }
+
+    @Test
+    fun `forms calls report FORMS_NOT_AVAILABLE when the forms module is missing`() {
+        val engine = attach()
+        engine.listenForForms()
+        val result = mockk<MethodChannel.Result>(relaxed = true)
+        every { Klaviyo.registerForInAppForms(any()) } throws MissingKlaviyoModule("forms")
+        every { Klaviyo.startFormsPreview(any()) } throws MissingKlaviyoModule("forms")
+        every { Klaviyo.unregisterFromInAppForms() } throws MissingKlaviyoModule("forms")
+
+        engine.registerForms(null, result)
+        engine.call("startFormsPreview", mapOf("token" to "t"), result)
+        engine.call("unregisterFromInAppForms", null, result)
+
+        verify(exactly = 3) { result.error("FORMS_NOT_AVAILABLE", any(), null) }
+    }
+
+    @Test
+    fun `failure from an active registration reaches the latest registering engine`() {
+        val configs = mutableListOf<InAppFormsConfig>()
+        every { Klaviyo.registerForInAppForms(capture(configs)) } returns Klaviyo
+        val first = attach()
+        first.listenForForms()
+        first.registerForms()
+        val activeFailureHandler = requireNotNull(configs.single().onFailure)
+
+        val second = attach()
+        second.listenForForms()
+        second.registerForms()
+        activeFailureHandler.onFailure()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(0, first.messenger.sent.count { it["type"] == "_forms_failure" })
+        assertEquals(1, second.messenger.sent.count { it["type"] == "_forms_failure" })
+    }
+
+    @Test
     fun `detaching a secondary engine keeps the primary form lifecycle stream`() {
         val primary = attach()
-        primary.listen()
+        primary.listenForForms()
         primary.registerForms()
 
         val secondary = attach()
@@ -214,7 +292,7 @@ class KlaviyoFlutterSdkPluginEngineTest {
     @Test
     fun `a later listening engine does not take delivery from the primary`() {
         val primary = attach()
-        primary.listen()
+        primary.listenForForms()
         primary.registerForms()
 
         val secondary = attach()
@@ -272,7 +350,7 @@ class KlaviyoFlutterSdkPluginEngineTest {
     @Test
     fun `form events reach the remaining engine after the registering engine detaches`() {
         val primary = attach()
-        primary.listen()
+        primary.listenForForms()
         primary.registerForms()
         val secondary = attach()
         secondary.listen()
@@ -333,7 +411,7 @@ class KlaviyoFlutterSdkPluginEngineTest {
         val primary = attach()
         primary.listen()
         val secondary = attach()
-        secondary.listen()
+        secondary.listenForForms()
         secondary.registerForms()
 
         emitFormShown()
@@ -434,7 +512,7 @@ class KlaviyoFlutterSdkPluginEngineTest {
     @Test
     fun `detaching the last engine tears down the form lifecycle handler`() {
         val primary = attach()
-        primary.listen()
+        primary.listenForForms()
         primary.registerForms()
         val secondary = attach()
 
