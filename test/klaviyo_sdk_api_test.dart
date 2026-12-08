@@ -27,7 +27,15 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockStreamHandler(
       eventChannel,
-      MockStreamHandler.inline(onListen: (_, events) => eventSink = events),
+      MockStreamHandler.inline(
+        onListen: (arguments, events) {
+          eventSink = events;
+          events.success({
+            'type': '_forms_listener_ready',
+            'listenerEpoch': (arguments as Map?)?['listenerEpoch'],
+          });
+        },
+      ),
     );
     Logger('KlaviyoSDK').onRecord.listen((record) {
       if (record.level == Level.WARNING) warnings.add(record.message);
@@ -233,26 +241,26 @@ void main() {
           sessionTimeoutDuration: Duration(minutes: 2),
         ),
       );
-      expect(single('registerForInAppForms').arguments, {
-        'configuration': {'sessionTimeoutDuration': 120},
-      });
+      expect(
+        single('registerForInAppForms').arguments['configuration'],
+        {'sessionTimeoutDuration': 120},
+      );
     });
 
     test('registerForInAppForms sends a null configuration by default',
         () async {
       await sdk.registerForInAppForms();
-      expect(single('registerForInAppForms').arguments, {
-        'configuration': null,
-      });
+      expect(single('registerForInAppForms').arguments['configuration'], null);
     });
 
     test('registerForInAppForms sends -1 for an infinite timeout', () async {
       await sdk.registerForInAppForms(
         configuration: const InAppFormConfig.infinite(),
       );
-      expect(single('registerForInAppForms').arguments, {
-        'configuration': {'sessionTimeoutDuration': -1},
-      });
+      expect(
+        single('registerForInAppForms').arguments['configuration'],
+        {'sessionTimeoutDuration': -1},
+      );
     });
 
     test('unregisterFromInAppForms forwards to native', () async {

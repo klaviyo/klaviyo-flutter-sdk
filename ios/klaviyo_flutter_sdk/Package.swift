@@ -27,7 +27,7 @@ let package = Package(
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         .package(
             url: "https://github.com/klaviyo/klaviyo-swift-sdk",
-            exact: "5.8.0"
+            revision: "ccb42c9941e46621087fda7d3e8718de5fc3368b"
         )
     ],
     targets: [
