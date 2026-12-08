@@ -29,6 +29,7 @@ import com.klaviyo.core.config.hasManifestKey
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.InAppFormsConfig
+import com.klaviyo.forms.InAppFormsFailureHandler
 import com.klaviyo.forms.endFormsPreview
 import com.klaviyo.forms.handleFormsPreviewLink
 import com.klaviyo.forms.registerForInAppForms
@@ -47,6 +48,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
+import java.lang.ref.WeakReference
 import java.net.SocketException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -73,6 +75,13 @@ class KlaviyoFlutterSdkPlugin :
 
     private lateinit var applicationContext: android.content.Context
     private var activity: Activity? = null
+    private var formsEpoch: String? = null
+    private var formsListenerEpoch: String? = null
+
+    private fun clearFormsRegistration() {
+        formsEpoch = null
+        if (formsOwner?.get() === this) formsOwner = null
+    }
 
     // True from onAttachedToActivity until onDetachedFromActivity, including across
     // configuration changes.
@@ -120,6 +129,22 @@ class KlaviyoFlutterSdkPlugin :
     )
 
     companion object {
+        private var formsOwner: WeakReference<KlaviyoFlutterSdkPlugin>? = null
+        private val formsFailureForwarder =
+            InAppFormsFailureHandler {
+                val ownerReference = formsOwner
+                val epoch = ownerReference?.get()?.formsEpoch
+                if (epoch != null) {
+                    Handler(Looper.getMainLooper()).post {
+                        ownerReference.get()?.let { owner ->
+                            if (formsOwner?.get() === owner && owner.formsEpoch == epoch) {
+                                owner.eventSink?.success(mapOf("type" to "_forms_failure", "formsEpoch" to epoch))
+                            }
+                        }
+                    }
+                }
+            }
+
         private var authTokenProviderOwner: KlaviyoFlutterSdkPlugin? = null
 
         private const val TAG = "KlaviyoFlutter"
@@ -320,12 +345,23 @@ class KlaviyoFlutterSdkPlugin :
                 ) {
                     if (isHeadless) {
                         eventSink = events
-                        return
+                    } else {
+                        attachEventSink(events)
                     }
-                    attachEventSink(events)
+                    formsListenerEpoch = (arguments as? Map<*, *>)?.get("listenerEpoch") as? String
+                    formsListenerEpoch?.let { epoch ->
+                        events?.success(
+                            mapOf(
+                                "type" to "_forms_listener_ready",
+                                "listenerEpoch" to epoch,
+                            ),
+                        )
+                    }
                 }
 
                 override fun onCancel(arguments: Any?) {
+                    clearFormsRegistration()
+                    formsListenerEpoch = null
                     eventSink = null
                     eventStreamCancelled = true
                     selectInstance()
@@ -666,8 +702,15 @@ class KlaviyoFlutterSdkPlugin :
             }
 
             "registerForInAppForms" -> {
+                if (eventSink == null || formsListenerEpoch == null ||
+                    call.argument<String>("listenerEpoch") != formsListenerEpoch
+                ) {
+                    result.error("FORMS_EVENT_LISTENER_UNAVAILABLE", "Forms event listener is not attached", null)
+                    return
+                }
                 try {
                     val configuration = call.argument<Map<String, Any>>("configuration")
+                    formsEpoch = call.argument<String>("formsEpoch")
 
                     val sessionTimeout: Duration =
                         when (val timeout = configuration?.get("sessionTimeoutDuration") as? Int) {
@@ -689,8 +732,17 @@ class KlaviyoFlutterSdkPlugin :
                         }
 
                     Klaviyo.registerForInAppForms(
-                        InAppFormsConfig(sessionTimeoutDuration = sessionTimeout),
+                        InAppFormsConfig(
+                            sessionTimeoutDuration = sessionTimeout,
+                            loadTimeout = (configuration?.get("loadTimeout") as? Number)?.toDouble()?.seconds,
+                            eventReplayWindow =
+                                (configuration?.get("eventReplayWindow") as? Number)?.toDouble()?.seconds
+                                    ?: InAppFormsConfig.DEFAULT_EVENT_REPLAY_WINDOW,
+                            onFailure = formsFailureForwarder,
+                        ),
                     )
+
+                    if (formsOwner?.get() !== this) formsOwner = WeakReference(this)
 
                     // Unregister any existing handler to prevent duplicates
                     Klaviyo.unregisterFormLifecycleHandler()
@@ -784,6 +836,8 @@ class KlaviyoFlutterSdkPlugin :
             }
 
             "unregisterFromInAppForms" -> {
+                formsOwner?.get()?.clearFormsRegistration()
+                clearFormsRegistration()
                 try {
                     Klaviyo.unregisterFormLifecycleHandler()
                     Klaviyo.unregisterFromInAppForms()
@@ -1111,6 +1165,10 @@ class KlaviyoFlutterSdkPlugin :
     ) {
         channel.setMethodCallHandler(null)
         activePlugins.remove(this)
+        clearFormsRegistration()
+        formsListenerEpoch = null
+        eventSink?.endOfStream()
+        eventChannel.setStreamHandler(null)
         eventSink = null
         backgroundChannel = null
         isBackgroundHandlerAttached = false
