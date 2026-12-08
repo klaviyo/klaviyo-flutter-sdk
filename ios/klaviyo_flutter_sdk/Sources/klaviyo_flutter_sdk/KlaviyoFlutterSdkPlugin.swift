@@ -50,6 +50,15 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     }
 
     private static var didAddApplicationDelegate = false
+    private var formsEpoch: String?
+    private var formsOwner: ObjectIdentifier?
+    private lazy var formsFailureForwarder: () -> Void = { [weak self] in
+        guard let self, let epoch = formsEpoch, let owner = formsOwner else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, formsEpoch == epoch, formsOwner == owner else { return }
+            engineSinks.first { $0.owner == owner }?.sink(["type": "_forms_failure", "formsEpoch": epoch])
+        }
+    }
 
     // Cache values to handle the race condition where the value arrives
     // before Flutter has finished initializing the EventChannel.
@@ -101,7 +110,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
                 }
                 result(nil)
             } else {
-                instance.handle(call, result: result)
+                instance.handle(call, result: result, engine: engineStream)
             }
         }
 
@@ -147,6 +156,14 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
 
 extension KlaviyoFlutterSdkPlugin {
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        handle(call, result: result, engine: nil)
+    }
+
+    private func handle(
+        _ call: FlutterMethodCall,
+        result: @escaping FlutterResult,
+        engine: EngineEventStream?
+    ) {
         switch call.method {
         case "initialize":
             guard let args = call.arguments as? [String: Any],
@@ -311,23 +328,8 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "registerForInAppForms":
             #if canImport(KlaviyoForms)
-            let configuration = (call.arguments as? [String: Any])?["configuration"] as? [String: Any]
-            let sessionTimeout: TimeInterval
-            if let timeout = configuration?["sessionTimeoutDuration"] as? Int, timeout == -1 {
-                sessionTimeout = TimeInterval.infinity
-            } else if let timeout = configuration?["sessionTimeoutDuration"] as? Int {
-                sessionTimeout = TimeInterval(timeout)
-            } else {
-                sessionTimeout = 3600 // default: 1 hour
-            }
-
-            DispatchQueue.main.async {
-                KlaviyoSDK().registerForInAppForms(
-                    configuration: InAppFormsConfig(sessionTimeoutDuration: sessionTimeout)
-                )
-                self.subscribeToFormLifecycleEvents()
-            }
-            result(nil)
+            let owner = engine.map(ObjectIdentifier.init) ?? ObjectIdentifier(self)
+            registerForms(call, result: result, owner: owner)
             #else
             result(FlutterError(
                 code: "FORMS_NOT_AVAILABLE",
@@ -400,12 +402,14 @@ extension KlaviyoFlutterSdkPlugin {
             #endif
 
         case "unregisterFromInAppForms":
+            formsEpoch = nil
+            formsOwner = nil
             #if canImport(KlaviyoForms)
-            Task { @MainActor in
+            DispatchQueue.main.async {
                 KlaviyoSDK().unregisterFormLifecycleHandler()
                 KlaviyoSDK().unregisterFromInAppForms()
+                result(nil)
             }
-            result(nil)
             #else
             result(FlutterError(
                 code: "FORMS_NOT_AVAILABLE",
@@ -536,11 +540,64 @@ extension KlaviyoFlutterSdkPlugin {
 // MARK: - FlutterStreamHandler (Event Channel)
 
 extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
+    #if canImport(KlaviyoForms)
+    private func registerForms(
+        _ call: FlutterMethodCall,
+        result: @escaping FlutterResult,
+        owner: ObjectIdentifier
+    ) {
+        let arguments = call.arguments as? [String: Any]
+        guard let listenerEpoch = arguments?["listenerEpoch"] as? String,
+              engineSinks.contains(where: { $0.owner == owner && $0.listenerEpoch == listenerEpoch }) else {
+            result(FlutterError(
+                code: "FORMS_EVENT_LISTENER_UNAVAILABLE",
+                message: "Forms event listener is not attached",
+                details: nil
+            ))
+            return
+        }
+        formsEpoch = arguments?["formsEpoch"] as? String
+        formsOwner = owner
+        let epoch = formsEpoch
+        let configuration = arguments?["configuration"] as? [String: Any]
+        let sessionTimeout: TimeInterval
+        if let timeout = configuration?["sessionTimeoutDuration"] as? Int, timeout == -1 {
+            sessionTimeout = TimeInterval.infinity
+        } else if let timeout = configuration?["sessionTimeoutDuration"] as? Int {
+            sessionTimeout = TimeInterval(timeout)
+        } else {
+            sessionTimeout = 3600
+        }
+        DispatchQueue.main.async {
+            guard self.formsEpoch == epoch, self.formsOwner == owner else {
+                result(nil)
+                return
+            }
+            KlaviyoSDK().registerForInAppForms(
+                configuration: InAppFormsConfig(
+                    sessionTimeoutDuration: sessionTimeout,
+                    loadTimeout: (configuration?["loadTimeout"] as? NSNumber)?.doubleValue,
+                    eventReplayWindow: (configuration?["eventReplayWindow"] as? NSNumber)?.doubleValue ?? 10,
+                    onFailure: self.formsFailureForwarder
+                )
+            )
+            self.subscribeToFormLifecycleEvents()
+            result(nil)
+        }
+    }
+    #endif
+
     public func onListen(
         withArguments arguments: Any?,
         eventSink events: @escaping FlutterEventSink
     ) -> FlutterError? {
-        addListener(EngineSink(owner: ObjectIdentifier(self), sink: events) { false })
+        addListener(
+            EngineSink(
+                owner: ObjectIdentifier(self),
+                sink: events,
+                listenerEpoch: formsListenerEpoch(arguments)
+            ) { false }
+        )
         return nil
     }
 
@@ -553,6 +610,9 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
     fileprivate func addListener(_ engineSink: EngineSink) {
         engineSinks.removeAll { $0.owner == engineSink.owner }
         engineSinks.append(engineSink)
+        if let listenerEpoch = engineSink.listenerEpoch {
+            engineSink.sink(["type": "_forms_listener_ready", "listenerEpoch": listenerEpoch])
+        }
         if primarySink?.owner == engineSink.owner {
             replayCachedEvents(to: engineSink.sink)
         }
@@ -563,6 +623,10 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
     fileprivate func removeListener(_ owner: ObjectIdentifier) {
         let wasPrimary = primarySink?.owner == owner
         engineSinks.removeAll { $0.owner == owner }
+        if formsOwner == owner {
+            formsEpoch = nil
+            formsOwner = nil
+        }
         guard wasPrimary else { return }
         // The Dart side keeps a permanent auth-event listener, so this fires at
         // engine teardown. Give parity with Android's onDetachedFromEngine:
@@ -616,10 +680,15 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
     }
 }
 
+private func formsListenerEpoch(_ arguments: Any?) -> String? {
+    (arguments as? [String: Any])?["listenerEpoch"] as? String
+}
+
 /// A listening engine's event sink.
 private struct EngineSink {
     let owner: ObjectIdentifier
     let sink: FlutterEventSink
+    var listenerEpoch: String?
     let hasViewController: () -> Bool
 }
 
@@ -648,7 +717,11 @@ private final class EngineEventStream: NSObject, FlutterStreamHandler {
     ) -> FlutterError? {
         hasListened = true
         KlaviyoFlutterSdkPlugin.shared.addListener(
-            EngineSink(owner: ObjectIdentifier(self), sink: events) { [weak self] in
+            EngineSink(
+                owner: ObjectIdentifier(self),
+                sink: events,
+                listenerEpoch: formsListenerEpoch(arguments)
+            ) { [weak self] in
                 self?.registrar?.viewController != nil
             }
         )

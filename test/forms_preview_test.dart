@@ -13,6 +13,16 @@ void main() {
 
   void setMockHandler() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+      const EventChannel('klaviyo_events'),
+      MockStreamHandler.inline(
+        onListen: (arguments, events) => events.success({
+          'type': '_forms_listener_ready',
+          'listenerEpoch': (arguments as Map?)?['listenerEpoch'],
+        }),
+      ),
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methodChannel, (call) async {
       log.add(call);
       if (call.method == 'handleFormsPreviewLink') {
