@@ -102,8 +102,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
         eventChannel.setStreamHandler(engineStream)
         registrar.publish(engineStream)
 
-        let channel = FlutterMethodChannel(name: "klaviyo_sdk", binaryMessenger: registrar.messenger())
-        channel.setMethodCallHandler { [weak engineStream] call, result in
+        engineStream.methodChannel.setMethodCallHandler { [weak engineStream] call, result in
             if call.method == "registerBackgroundPushDataHandler" {
                 if let engineStream {
                     instance.registerBackgroundPushDataHandler(for: engineStream)
@@ -401,6 +400,27 @@ extension KlaviyoFlutterSdkPlugin {
                 message: "In-App Forms requires the forms module. " +
                     "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
                     "Swift Package Manager builds always include forms.",
+                details: nil
+            ))
+            #endif
+
+        case "openForm":
+            guard let args = call.arguments as? [String: Any],
+                  let formId = args["formId"] as? String
+            else {
+                result(FlutterError(code: "INVALID_ARGUMENT", message: "formId is required", details: nil))
+                return
+            }
+            #if canImport(KlaviyoForms)
+            DispatchQueue.main.async {
+                KlaviyoSDK().openForm(formId)
+                result(nil)
+            }
+            #else
+            result(FlutterError(
+                code: "FORMS_NOT_AVAILABLE",
+                message: "In-App Forms requires the forms module. " +
+                    "Ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile.",
                 details: nil
             ))
             #endif
@@ -704,6 +724,7 @@ private struct EngineSink {
 /// with the shared plugin.
 private final class EngineEventStream: NSObject, FlutterStreamHandler {
     let backgroundChannel: FlutterMethodChannel
+    let methodChannel: FlutterMethodChannel
     private weak var registrar: FlutterPluginRegistrar?
     private var hasListened = false
 
@@ -713,6 +734,7 @@ private final class EngineEventStream: NSObject, FlutterStreamHandler {
 
     init(registrar: FlutterPluginRegistrar) {
         self.registrar = registrar
+        methodChannel = FlutterMethodChannel(name: "klaviyo_sdk", binaryMessenger: registrar.messenger())
         backgroundChannel = FlutterMethodChannel(
             name: "klaviyo_sdk_background",
             binaryMessenger: registrar.messenger()
@@ -1338,17 +1360,35 @@ extension KlaviyoFlutterSdkPlugin {
         KlaviyoSDK().registerFormLifecycleHandler { [weak self] event in
             guard let self = self else { return }
 
-            // Explicitly map each native enum case to its bridge string. This decouples
-            // the wrapper's serialization contract from the native SDK's `eventName`
-            // property and mirrors the explicit mapping used on the Android side, so
-            // adding a new event type natively becomes a compile error here rather than
-            // a silent runtime drop on the Dart `fromMap` parser.
             var data: [String: Any] = [
                 "formId": event.formId,
                 "formName": event.formName
             ]
 
             switch event {
+            case let .formWillDisplay(formId, formName, formType, continuation):
+                DispatchQueue.main.async {
+                    guard let owner = self.formsOwner,
+                          let engine = self.registeredEngines.allObjects.first(where: {
+                              ObjectIdentifier($0) == owner
+                          })
+                    else {
+                        continuation.accept()
+                        return
+                    }
+                    engine.methodChannel.invokeMethod("formWillDisplay", arguments: [
+                        "formId": formId,
+                        "formName": formName,
+                        "formType": formType
+                    ]) { result in
+                        if let allowed = result as? Bool, !allowed {
+                            continuation.reject()
+                        } else {
+                            continuation.accept()
+                        }
+                    }
+                }
+                return
             case .formShown:
                 data["event"] = "formShown"
             case .formDismissed:

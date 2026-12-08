@@ -396,6 +396,20 @@ class KlaviyoSDK {
     return _nativeWrapper.handleFormsPreviewLink(url.toString());
   }
 
+  /// Requests native presentation of [formId] after [registerForInAppForms].
+  ///
+  /// Completion does not confirm native acceptance, readiness, or presentation.
+  /// Platform-channel errors are logged. Native SDKs validate [formId].
+  Future<void> openForm(String formId) async {
+    _ensureInitialized();
+    try {
+      await _nativeWrapper.openForm(formId);
+      _logger.info('Form open requested: $formId');
+    } on KlaviyoException catch (e) {
+      _logger.warning('Failed to request form opening: ${e.message}');
+    }
+  }
+
   /// Unregister from in-app forms
   Future<void> unregisterFromInAppForms() async {
     _ensureInitialized();
@@ -906,6 +920,29 @@ class KlaviyoSDK {
           return [];
         }
       });
+
+  /// Get form will display events stream for form gating.
+  ///
+  /// Subscribe to this stream to receive [FormWillDisplay] events before
+  /// a form is shown. Call [FormWillDisplay.accept] to allow the form,
+  /// or [FormWillDisplay.reject] to block it. Only the first call takes
+  /// effect; subsequent calls are ignored.
+  ///
+  /// If neither is called, the native SDK's timeout will fail-open and
+  /// allow the form to display.
+  ///
+  /// Example:
+  /// ```dart
+  /// klaviyo.onFormWillDisplay.listen((event) {
+  ///   if (shouldBlockForm(event.formId)) {
+  ///     event.reject();
+  ///   } else {
+  ///     event.accept();
+  ///   }
+  /// });
+  /// ```
+  Stream<FormWillDisplay> get onFormWillDisplay =>
+      _nativeWrapper.onFormWillDisplay;
 
   /// Private methods
   void _ensureInitialized() {

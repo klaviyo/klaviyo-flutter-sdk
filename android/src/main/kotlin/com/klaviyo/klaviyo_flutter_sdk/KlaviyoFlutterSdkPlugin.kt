@@ -32,6 +32,7 @@ import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.InAppFormsFailureHandler
 import com.klaviyo.forms.endFormsPreview
 import com.klaviyo.forms.handleFormsPreviewLink
+import com.klaviyo.forms.openForm
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
 import com.klaviyo.forms.startFormsPreview
@@ -769,15 +770,57 @@ class KlaviyoFlutterSdkPlugin :
                                 data["buttonLabel"] = event.buttonLabel
                                 data["deepLinkUrl"] = event.deepLinkUrl.toString()
                             }
+
+                            is FormLifecycleEvent.FormWillDisplay -> {
+                                Handler(Looper.getMainLooper()).post {
+                                    if (formsEpoch == null) {
+                                        event.accept()
+                                        return@post
+                                    }
+                                    channel.invokeMethod(
+                                        "formWillDisplay",
+                                        mapOf(
+                                            "formId" to event.formId,
+                                            "formName" to event.formName,
+                                            "formType" to event.formType,
+                                        ),
+                                        object : MethodChannel.Result {
+                                            override fun success(result: Any?) {
+                                                if (result as? Boolean == false) {
+                                                    event.reject()
+                                                } else {
+                                                    event.accept()
+                                                }
+                                            }
+
+                                            override fun error(
+                                                errorCode: String,
+                                                errorMessage: String?,
+                                                errorDetails: Any?,
+                                            ) {
+                                                // Fail-open on error
+                                                event.accept()
+                                            }
+
+                                            override fun notImplemented() {
+                                                // Fail-open if Dart side doesn't handle it
+                                                event.accept()
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
 
-                        Handler(Looper.getMainLooper()).post {
-                            instance?.eventSink?.success(
-                                mapOf(
-                                    "type" to "form_lifecycle_event",
-                                    "data" to data,
-                                ),
-                            )
+                        if (event !is FormLifecycleEvent.FormWillDisplay) {
+                            Handler(Looper.getMainLooper()).post {
+                                instance?.eventSink?.success(
+                                    mapOf(
+                                        "type" to "form_lifecycle_event",
+                                        "data" to data,
+                                    ),
+                                )
+                            }
                         }
                     }
 
@@ -832,6 +875,23 @@ class KlaviyoFlutterSdkPlugin :
                     result.error("FORMS_NOT_AVAILABLE", e.message, null)
                 } catch (e: Exception) {
                     result.error("FORMS_ERROR", "Failed to end the forms preview", null)
+                }
+            }
+
+            "openForm" -> {
+                val formId = call.argument<String>("formId")
+                if (formId == null) {
+                    result.error("INVALID_ARGUMENT", "formId is required", null)
+                    return
+                }
+                try {
+                    Klaviyo.openForm(formId)
+                    result.success(null)
+                } catch (e: MissingKlaviyoModule) {
+                    Registry.log.error("Forms not available: forms module not included", e)
+                    result.error("FORMS_NOT_AVAILABLE", e.message, null)
+                } catch (e: Exception) {
+                    result.error("FORMS_ERROR", "Failed to request form opening", e.message)
                 }
             }
 
