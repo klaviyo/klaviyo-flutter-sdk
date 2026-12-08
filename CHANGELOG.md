@@ -6,7 +6,7 @@
 
 - Push data now routes to `onPushData` in the foreground or `onBackgroundPushData` in the background. Register a handler with `onBackgroundPushData` to keep receiving background push data. Without a handler, background data is dropped. See the [migration guide](MIGRATION_GUIDE.md#migrating-to-v060).
 - Legacy `onPushNotification` emits `silent_push_received` only for qualifying foreground pushes, now including visible pushes with key/value pairs. It no longer emits background push data.
-- **iOS (CocoaPods): add Klaviyo's CocoaPods source to `ios/Podfile`.** This release needs native iOS SDK 5.7.0, which CocoaPods trunk does not carry. Add `source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'` and `source 'https://cdn.cocoapods.org/'` at the top of `ios/Podfile`, and use the same source for a `KlaviyoSwiftExtension` pod. Swift Package Manager apps are unaffected. See the [migration guide](MIGRATION_GUIDE.md).
+- **iOS (CocoaPods): add Klaviyo's CocoaPods source to `ios/Podfile`.** Version 0.6.0 needs native iOS SDK 5.7.0, which CocoaPods trunk does not carry. Add `source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'` and `source 'https://cdn.cocoapods.org/'` at the top of `ios/Podfile`, and use the same source for a `KlaviyoSwiftExtension` pod. Swift Package Manager apps are unaffected. See the [migration guide](MIGRATION_GUIDE.md).
 
 ### Added
 

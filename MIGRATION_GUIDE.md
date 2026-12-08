@@ -80,7 +80,7 @@ top level or under `body`. Hand-built test payloads need it too. See [iOS delive
 
 ### CocoaPods apps: add Klaviyo's CocoaPods source
 
-This release needs native iOS SDK 5.7.0. CocoaPods trunk is read-only and stopped at 5.6.0, so trunk cannot supply it. Swift Package Manager apps need no change.
+Version 0.6.0 of this plugin needs native iOS SDK 5.7.0. CocoaPods trunk is read-only and stopped at 5.6.0, so trunk cannot supply it. Swift Package Manager apps need no change.
 
 If your app installs through CocoaPods (Flutter 3.27–3.40, or SwiftPM turned off), add these two lines at the top of `ios/Podfile`:
 
