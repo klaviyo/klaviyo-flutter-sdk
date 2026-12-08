@@ -89,7 +89,7 @@ source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'
 source 'https://cdn.cocoapods.org/'
 ```
 
-Then run `pod install`, or `pod update KlaviyoSwift` if your project is already locked to an earlier version. If you have a notification service extension that uses the `KlaviyoSwiftExtension` pod, it comes from the same source, and `ios/Podfile` should pin it to the plugin's native version (`'~> 5.7.0'`).
+Then, in the `ios` directory, run `pod install`. If your project is already locked to an earlier version, run `pod update` with the Klaviyo pods your app uses instead (`pod update KlaviyoSwift KlaviyoForms`, plus `KlaviyoLocation` if you enabled geofencing). Updating `KlaviyoSwift` alone can leave the app on 5.6.0 with no error, because a locked `KlaviyoForms` or `KlaviyoLocation` holds `KlaviyoCore` at 5.6.0. If you have a notification service extension that uses the `KlaviyoSwiftExtension` pod, it comes from the same source, and `ios/Podfile` should pin it to the plugin's native version (`'~> 5.7.0'`).
 
 Without the lines, `pod install` fails with `None of your spec sources contain a spec satisfying the dependency: KlaviyoSwift`. Flutter follows that with a "specs repository is too out-of-date" hint. `pod repo update` does not help, so add the lines instead.
 
