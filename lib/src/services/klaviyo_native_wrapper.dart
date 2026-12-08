@@ -7,6 +7,7 @@ import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
+import '../models/form_lifecycle_event.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
 import '../utils/channel_value_sanitizer.dart';
@@ -438,6 +439,16 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  /// Request manual form opening using the native SDK.
+  Future<void> openForm(String formId) async {
+    _ensureInitialized();
+    try {
+      await _channel.invokeMethod('openForm', {'formId': formId});
+    } catch (e) {
+      throw KlaviyoException('Failed to request form opening: $e');
+    }
+  }
+
   /// Unregister from in-app forms using native SDK
   Future<void> unregisterFromInAppForms() async {
     _ensureInitialized();
@@ -625,6 +636,57 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  /// Handle reverse method calls from native (native → Dart).
+  /// Used for bounded asynchronous form-display decisions.
+  Future<dynamic> _handleMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'formWillDisplay':
+        return _handleFormWillDisplay(call.arguments as Map);
+      default:
+        throw MissingPluginException(
+          'No handler for method ${call.method}',
+        );
+    }
+  }
+
+  /// Handle the formWillDisplay reverse method call from native.
+  /// Returns true (allow) or false (reject) back to the native caller.
+  Future<bool> _handleFormWillDisplay(Map arguments) async {
+    if (!_formWillDisplayController.hasListener) return true;
+
+    final formId = arguments['formId'] as String? ?? '';
+    final formName = arguments['formName'] as String? ?? '';
+    final formType = arguments['formType'] as String? ?? '';
+
+    final completer = Completer<bool>();
+    final event = FormWillDisplay(
+      formId: formId,
+      formName: formName,
+      formType: formType,
+      completer: completer,
+    );
+
+    _formWillDisplayController.add(event);
+
+    try {
+      return await completer.future.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => true, // fail-open on Dart-side timeout
+      );
+    } catch (_) {
+      return true; // fail-open on error
+    }
+  }
+
+  /// Stream of [FormWillDisplay] events for form gating.
+  /// Subscribe to this to receive gating events and call accept()/reject().
+  /// Respond within three seconds; unanswered decisions fail open.
+  final _formWillDisplayController =
+      BufferedBroadcastStreamController<FormWillDisplay>();
+
+  Stream<FormWillDisplay> get onFormWillDisplay =>
+      _formWillDisplayController.stream;
+
   /// Handle native events from platform channels
   void _handleNativeEvent(dynamic event) {
     try {
@@ -731,6 +793,7 @@ class KlaviyoNativeWrapper {
 
   void _attachEventListener() {
     if (_eventSubscription != null) return;
+    _channel.setMethodCallHandler(_handleMethodCall);
     _eventListenerReady = Completer<void>();
     _eventListenerEpoch =
         '$_formsEpochPrefix-listener-${Random().nextInt(1 << 32)}';
