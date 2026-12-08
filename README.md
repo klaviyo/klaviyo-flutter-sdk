@@ -774,12 +774,12 @@ Rich push and [badge counts](#badge-count-ios-only) on iOS need a notification s
 
 **CocoaPods**
 
-Add the extension target in Xcode as in step 1. Then add the pod to `ios/Podfile`, in the same Podfile as the two Klaviyo `source` lines from [iOS Setup](#ios-setup), and run `pod install`. Use the same version as the plugin's native iOS SDK:
+Add the extension target in Xcode as in step 1. Then add the pod to `ios/Podfile`, in the same Podfile as the two Klaviyo `source` lines from [iOS Setup](#ios-setup), and run `pod install`. Use the same version requirement as the plugin's `KlaviyoSwift` dependency in its [podspec](ios/klaviyo_flutter_sdk.podspec):
 
 ```ruby
 target 'NotificationServiceExtension' do
   use_frameworks!
-  pod 'KlaviyoSwiftExtension', '~> 5.7.0'
+  pod 'KlaviyoSwiftExtension', '~> X.Y.Z' # the KlaviyoSwift version from the plugin's podspec
 end
 ```
 
