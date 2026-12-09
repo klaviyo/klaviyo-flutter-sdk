@@ -77,7 +77,7 @@ flutter config --enable-swift-package-manager
 
 Apps on Flutter 3.27–3.40, or with SwiftPM turned off, install through CocoaPods (see [iOS Setup](#ios-setup)).
 
-> **Coming in 1.0 (December):** Swift Package Manager becomes the primary iOS install path and the CocoaPods podspec is frozen, so new native iOS fixes ship only through SwiftPM. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+> **Coming in 1.0 (December):** Swift Package Manager becomes the primary iOS install path. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 reach CocoaPods only through Klaviyo's own CocoaPods source (see [iOS Setup](#ios-setup)), and that ends with the May 2027 release. After that, new native iOS fixes ship only through SwiftPM, which needs Flutter 3.41+. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 A complete working example is available in the [`example/`](example/) directory.
 
@@ -111,11 +111,20 @@ With SwiftPM on (see [Installation](#installation)), `flutter build ios` or `flu
 
 Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`.
 
-**CocoaPods:** with SwiftPM off, install the pods instead:
+**CocoaPods:** with SwiftPM off, add Klaviyo's CocoaPods source to the top of `ios/Podfile`, then install the pods. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 are served from the `klaviyo-swift-sdk` repository instead, until the May 2027 release:
+
+```ruby
+source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'
+source 'https://cdn.cocoapods.org/'
+```
+
+Keep both lines. Declaring a `source` turns off CocoaPods' default trunk source, so the second line keeps it for your other pods.
 
 ```bash
 cd ios && pod install
 ```
+
+If `pod install` fails with `None of your spec sources contain a spec satisfying the dependency: KlaviyoSwift`, the source lines are missing. Flutter then prints "CocoaPods's specs repository is too out-of-date", but `pod repo update` does not fix it. Add the two lines.
 
 **2. Enable Capabilities**
 
@@ -765,12 +774,12 @@ Rich push and [badge counts](#badge-count-ios-only) on iOS need a notification s
 
 **CocoaPods**
 
-Add the extension target in Xcode as in step 1, then add the pod to `ios/Podfile` and run `pod install`:
+Add the extension target in Xcode as in step 1. Then add the pod to `ios/Podfile`, in the same Podfile as the two Klaviyo `source` lines from [iOS Setup](#ios-setup), and run `pod install`. Use the same version requirement as the plugin's `KlaviyoSwift` dependency in its [podspec](ios/klaviyo_flutter_sdk.podspec):
 
 ```ruby
 target 'NotificationServiceExtension' do
   use_frameworks!
-  pod 'KlaviyoSwiftExtension'
+  pod 'KlaviyoSwiftExtension', '~> X.Y.Z' # the KlaviyoSwift version from the plugin's podspec
 end
 ```
 
