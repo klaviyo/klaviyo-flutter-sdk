@@ -100,6 +100,15 @@
       }
     },
     {
+      "identity" : "klaviyo-swift-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/klaviyo/klaviyo-swift-sdk",
+      "state" : {
+        "revision" : "822fb5c4625534925cb53ff0ad129bc3bf1aa8f2",
+        "version" : "5.7.0"
+      }
+    },
+    {
       "identity" : "leveldb",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/firebase/leveldb.git",
