@@ -39,6 +39,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension> {
 
     defaultConfig {
         minSdk = 23
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     testOptions {
