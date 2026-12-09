@@ -66,7 +66,7 @@ Add `klaviyo_flutter_sdk` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  klaviyo_flutter_sdk: ^0.6.0
+  klaviyo_flutter_sdk: ^1.0.0
 ```
 
 On iOS, the plugin installs through Swift Package Manager (SwiftPM), which needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
