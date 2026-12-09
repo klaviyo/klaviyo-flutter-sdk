@@ -10,6 +10,12 @@
 
 - **iOS**: Minimum deployment target 15.0
 
+## 0.6.1
+
+### Fixed
+
+- Android: release builds on AGP 9 with R8 no longer crash at launch with `Failed to create an instance of class androidx.work.impl.WorkDatabase`. The plugin now ships a keep rule for WorkManager's database, so apps don't need their own.
+
 ## 0.6.0
 
 ### Breaking Changes
