@@ -6,23 +6,27 @@
 
 - **iOS: minimum deployment target raised from 13.0 to 15.0** — `Package.swift` and the podspec now declare iOS 15.0, matching the README. Apps must set their iOS deployment target to 15.0 or higher. iOS 15 runs on every device that runs iOS 13 (iPhone 6s and newer), so no devices are dropped. The plugin's iOS 13 code paths are gone; logging that used to be skipped below iOS 14 now always runs.
 
-- **iOS: Swift Package Manager is the primary install path, and CocoaPods is frozen at native iOS SDK 5.7.0** — CocoaPods trunk stops accepting releases on December 2, 2026. The plugin's podspec now pins `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation` to `~> 5.7.0`, the planned final KlaviyoSwift release on trunk, and later releases of this plugin won't move those pins. Swift Package Manager needs Flutter 3.41+, is the default from Flutter 3.44, and follows new native iOS SDK releases. Apps on Flutter 3.27–3.40, or with Swift Package Manager turned off, still install through CocoaPods but get no native iOS fixes released after December 2, 2026, and a later 1.x may stop building with CocoaPods once it needs a newer native API. See the README's "CocoaPods (legacy)" section.
-- **iOS: `KLAVIYO_INCLUDE_FORMS` and `KLAVIYO_INCLUDE_LOCATION` apply to CocoaPods only** — Swift Package Manager builds always link `KlaviyoForms` and `KlaviyoLocation`. The `FORMS_NOT_AVAILABLE` and `GEOFENCING_NOT_AVAILABLE` error messages now say so.
+### Changed
+
+- **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v100).
 
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0
 
-### Documentation
+## 0.6.1
 
-- **Swift Package Manager setup for the iOS Notification Service Extension** — New README steps for adding `KlaviyoSwiftExtension` to a notification service extension with Swift Package Manager, with the frozen CocoaPods pod line for legacy apps.
+### Fixed
 
-## Unreleased
+- Android: release builds on AGP 9 with R8 no longer crash at launch with `Failed to create an instance of class androidx.work.impl.WorkDatabase`. The plugin now ships a keep rule for WorkManager's database, so apps don't need their own.
+
+## 0.6.0
 
 ### Breaking Changes
 
 - Push data now routes to `onPushData` in the foreground or `onBackgroundPushData` in the background. Register a handler with `onBackgroundPushData` to keep receiving background push data. Without a handler, background data is dropped. See the [migration guide](MIGRATION_GUIDE.md#migrating-to-v060).
 - Legacy `onPushNotification` emits `silent_push_received` only for qualifying foreground pushes, now including visible pushes with key/value pairs. It no longer emits background push data.
+- **iOS (CocoaPods): add Klaviyo's CocoaPods source to `ios/Podfile`.** Version 0.6.0 needs native iOS SDK 5.7.0, which CocoaPods trunk does not carry. Add `source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'` and `source 'https://cdn.cocoapods.org/'` at the top of `ios/Podfile`, and use the same source for a `KlaviyoSwiftExtension` pod. Swift Package Manager apps are unaffected. See the [migration guide](MIGRATION_GUIDE.md).
 
 ### Added
 
@@ -37,6 +41,8 @@
 
 ### Changed
 
+- **Updated native iOS SDK to 5.7.0**. See [klaviyo-swift-sdk 5.7.0](https://github.com/klaviyo/klaviyo-swift-sdk/releases/tag/5.7.0).
+- **Updated native Android SDK to 4.7.0**. See [klaviyo-android-sdk 4.7.0](https://github.com/klaviyo/klaviyo-android-sdk/releases/tag/4.7.0).
 - Qualifying push data includes Klaviyo silent pushes and visible pushes with key/value pairs. Arrival and a later tap are separate data/open events.
 - On iOS, forward every remote notification with its fetch completion handler. Foreground visible-push data also uses `willPresent`, with manual forwarding required when an override does not call `super`.
 - Buffered opens and actions reach the first subscriber of each stream once. A new open clears an older held action, and `resetProfile()` clears both holds.
@@ -87,7 +93,7 @@ These APIs are scheduled for removal in 1.0. Use the [migration table](MIGRATION
 
 ### Coming in 1.0
 
-- **iOS: Swift Package Manager becomes the primary install path in 1.0 (December).** CocoaPods trunk stops taking new releases on Dec 2, 2026. Starting with 1.0, the podspec is frozen at the last KlaviyoSwift version on trunk, so new native iOS fixes ship only through Swift Package Manager. SPM needs Flutter 3.41+. Apps on older Flutter versions can still install through CocoaPods, but they won't get native iOS updates. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+- **iOS: Swift Package Manager becomes the primary install path in 1.0 (December).** CocoaPods trunk is read-only (since Dec 2, 2026), so native iOS releases after 5.6.0 are served from Klaviyo's own CocoaPods source, until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager, which needs Flutter 3.41+. Apps on older Flutter versions can keep installing through CocoaPods, but they won't get native iOS updates after that. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 ## 0.5.0
 

@@ -17,6 +17,16 @@ The plugin now requires iOS 15.0 or later; 0.x declared 13.0. Builds fail if you
 
 iOS 15 supports the same devices as iOS 13 (iPhone 6s and newer), so this doesn't drop any devices. Flutter itself requires iOS 15 as of 3.47.
 
+### Swift Package Manager is the recommended iOS install path
+
+This step isn't required for 1.0: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move:
+
+1. Upgrade to Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default; on 3.41–3.43, run `flutter config --enable-swift-package-manager`.
+2. Follow Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+3. If you have a notification service extension, link `KlaviyoSwiftExtension` with SwiftPM, as in the README's [Notification Service Extension (iOS)](README.md#notification-service-extension-ios) steps, and remove its pod.
+
+Under SwiftPM, in-app forms and geofencing are always linked, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect.
+
 ## Migrating to v0.6.0
 
 - `KlaviyoProfile.toJson` now nests custom properties under `properties` instead of merging them into the top level, so code that reads custom keys from its output must read them from `json['properties']`; `KlaviyoProfile.fromJson` still accepts the old flat shape, but ignores unknown top-level keys when a nested `properties` map is present.
@@ -88,6 +98,23 @@ top level or under `body`. Hand-built test payloads need it too. See [iOS delive
    catch Klaviyo silent pushes while the app was killed, you can remove it. If you keep it, see
    [Push Data > Android](README.md#android) before skipping Klaviyo pushes there: that is only safe
    once your merged manifest routes `MESSAGING_EVENT` to `KlaviyoFlutterPushService`.
+
+### CocoaPods apps: add Klaviyo's CocoaPods source
+
+Version 0.6.0 of this plugin needs native iOS SDK 5.7.0. CocoaPods trunk is read-only and stopped at 5.6.0, so trunk cannot supply it. Swift Package Manager apps need no change.
+
+If your app installs through CocoaPods (Flutter 3.27–3.40, or SwiftPM turned off), add these two lines at the top of `ios/Podfile`:
+
+```ruby
+source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'
+source 'https://cdn.cocoapods.org/'
+```
+
+Then, in the `ios` directory, run `pod install`. If your project is already locked to an earlier version, run `pod update` with the Klaviyo pods your app uses instead (`pod update KlaviyoSwift KlaviyoForms`, plus `KlaviyoLocation` if you enabled geofencing). Updating `KlaviyoSwift` alone can leave the app on 5.6.0 with no error, because a locked `KlaviyoForms` or `KlaviyoLocation` holds `KlaviyoCore` at 5.6.0. If you have a notification service extension that uses the `KlaviyoSwiftExtension` pod, it comes from the same source, and `ios/Podfile` should pin it to the plugin's native version (`'5.7.0'`).
+
+Without the lines, `pod install` fails with `None of your spec sources contain a spec satisfying the dependency: KlaviyoSwift`. Flutter follows that with a "specs repository is too out-of-date" hint. `pod repo update` does not help, so add the lines instead.
+
+This CocoaPods source is available until the May 2027 release. After that, new native iOS releases ship only through Swift Package Manager, which needs Flutter 3.41+.
 
 ### Deprecated APIs
 
