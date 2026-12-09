@@ -33,9 +33,7 @@ final class BackgroundPushDataDelivery {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
             guard let self, !self.isFinished else { return }
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.warning("Background push data handler timed out")
-            }
+            Logger.klaviyoFlutterSDK.warning("Background push data handler timed out")
             self.finish(.failed)
         }
     }
@@ -93,9 +91,7 @@ extension KlaviyoFlutterSdkPlugin {
             return
         }
 
-        if #available(iOS 14.0, *) {
-            Logger.klaviyoFlutterSDK.info("Push data received in background")
-        }
+        Logger.klaviyoFlutterSDK.info("Push data received in background")
 
         let delivery = BackgroundPushDataDelivery(userInfo: userInfo, completionHandler: completionHandler)
         delivery.start()
@@ -103,18 +99,14 @@ extension KlaviyoFlutterSdkPlugin {
         if isBackgroundHandlerRegistered {
             invokeBackgroundHandler(delivery)
         } else if hasStreamListener {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice(
-                    "No background push data handler registered. Dropping push data."
-                )
-            }
+            Logger.klaviyoFlutterSDK.notice(
+                "No background push data handler registered. Dropping push data."
+            )
             delivery.finish(.noData)
         } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice(
-                    "Background push data handler not registered yet. Holding push data."
-                )
-            }
+            Logger.klaviyoFlutterSDK.notice(
+                "Background push data handler not registered yet. Holding push data."
+            )
             pendingBackgroundPushData?.finish(.noData)
             pendingBackgroundPushData = delivery
         }
@@ -223,11 +215,9 @@ extension KlaviyoFlutterSdkPlugin {
             arguments: ["data": delivery.userInfo]
         ) { result in
             if let error = result as? FlutterError {
-                if #available(iOS 14.0, *) {
-                    Logger.klaviyoFlutterSDK.error(
-                        "Background push data handler failed: \(error.code, privacy: .public)"
-                    )
-                }
+                Logger.klaviyoFlutterSDK.error(
+                    "Background push data handler failed: \(error.code, privacy: .public)"
+                )
                 delivery.finish(.failed)
             } else if (result as? NSObject) === FlutterMethodNotImplemented {
                 delivery.finish(.failed)
