@@ -779,7 +779,7 @@ Add the extension target in Xcode as in step 1. Then add the pod to `ios/Podfile
 ```ruby
 target 'NotificationServiceExtension' do
   use_frameworks!
-  pod 'KlaviyoSwiftExtension', '~> X.Y.Z' # the KlaviyoSwift version from the plugin's podspec
+  pod 'KlaviyoSwiftExtension', 'X.Y.Z' # the exact KlaviyoSwift version from the plugin's podspec
 end
 ```
 
