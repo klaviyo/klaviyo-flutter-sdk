@@ -568,7 +568,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -630,7 +630,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -677,7 +677,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -1376,8 +1376,8 @@ extension KlaviyoFlutterSdkPlugin {
         }
     }
 
-    /// Maps the Dart wire value onto the native state enum.
-    static func inboxMessageState(from wireValue: String) -> InboxMessageStateChange? {
+    /// Maps the Dart wire value onto the native state change.
+    static func inboxMessageStateChange(from wireValue: String) -> InboxMessageStateChange? {
         switch wireValue {
         case "read": return .read
         case "unread": return .unread
@@ -1406,7 +1406,6 @@ extension KlaviyoFlutterSdkPlugin {
     }
 
     /// Serializes a page into the normalized bridge shape.
-    /// Serializes a page into the normalized bridge shape.
     ///
     /// Only the fields the Dart model declares are emitted — never a raw APNs
     /// payload or a persistence type.
@@ -1423,28 +1422,57 @@ extension KlaviyoFlutterSdkPlugin {
             "id": message.id,
             "title": message.title,
             "body": message.body,
+            "thumbnailUrl": message.thumbnailURL?.absoluteString,
             "defaultDestination": bridgeMap(for: message.defaultDestination),
-            "mediaUrl": message.mediaURL?.absoluteString,
-            "mediaType": message.mediaType,
-            "customData": message.customData,
-            "actions": message.actions.map { action in
-                [
-                    "id": action.id,
-                    "label": action.label,
-                    "destination": bridgeMap(for: action.destination)
-                ] as [String: Any?]
-            },
             "sentAt": epochMillis(message.sentAt),
-            "receivedAt": epochMillis(message.receivedAt),
-            "collapseId": message.collapseID,
-            // The native badge is a struct; flatten it to the single integer the
-            // Dart model exposes, preferring the configured value and falling
-            // back to aps.badge.
-            "badge": message.badge.map { $0.value ?? $0.apsBadge } ?? nil,
-            "isRead": message.isRead,
-            "isArchived": message.isArchived,
-            "source": message.source.rawValue
+            "delivery": message.delivery.rawValue,
+            "state": [
+                "isRead": message.state.isRead,
+                "isArchived": message.state.isArchived
+            ],
+            "attribution": message.attribution,
+            "content": bridgeMap(for: message.content)
         ]
+    }
+
+    /// Serializes a message's typed content. The switch has no default, so a content type added to the
+    /// native SDK fails to compile here until it is mapped.
+    static func bridgeMap(for content: InboxContent) -> [String: Any?] {
+        switch content {
+        case let .push(push):
+            return [
+                "type": "push",
+                "title": push.title,
+                "body": push.body,
+                "media": push.media.map { media in
+                    ["url": media.url.absoluteString, "type": media.type] as [String: Any?]
+                },
+                "actions": push.actions.map { action in
+                    [
+                        "id": action.id,
+                        "label": action.label,
+                        "destination": bridgeMap(for: action.destination)
+                    ] as [String: Any?]
+                },
+                "customData": push.customData,
+                "badge": push.badge.map { badge in
+                    [
+                        "apsBadge": badge.apsBadge,
+                        "config": badge.config,
+                        "value": badge.value,
+                        "notificationCount": badge.notificationCount
+                    ] as [String: Any?]
+                },
+                "receivedAt": epochMillis(push.receivedAt)
+            ]
+        case let .unknown(type, json):
+            return [
+                "type": "unknown",
+                "rawType": type,
+                // The JSON is kept as sent; it is text, so it crosses the bridge as a string.
+                "json": String(decoding: json, as: UTF8.self)
+            ]
+        }
     }
 
     static func bridgeMap(for destination: InboxDestination) -> [String: Any?] {
