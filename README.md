@@ -1099,17 +1099,17 @@ Read and archived state are independent, and are stored on the device only. Use 
 
 ```dart
 // One message
-await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageState.read);
+await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageStateChange.read);
 
 // Archive several messages by ID
 await KlaviyoSDK().updateInboxMessageStatesByIds(
-  InboxMessageState.archived,
+  InboxMessageStateChange.archived,
   selectedIds,
 );
 
 // Mark every unread message as read
 await KlaviyoSDK().updateInboxMessageStates(
-  InboxMessageState.read,
+  InboxMessageStateChange.read,
   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
 );
 ```
@@ -1305,9 +1305,9 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 |--------|-------------|
 | `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter})` | One page of messages, newest first; archived messages are hidden by default |
 | `fetchInboxUnreadCount()` | Count of messages that are unread and not archived |
-| `updateInboxMessageState(String messageId, InboxMessageState state)` | Put one message into a state; returns `false` if the device has no such message |
-| `updateInboxMessageStates(InboxMessageState state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
-| `updateInboxMessageStatesByIds(InboxMessageState state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
+| `updateInboxMessageState(String messageId, InboxMessageStateChange state)` | Put one message into a state; returns `false` if the device has no such message |
+| `updateInboxMessageStates(InboxMessageStateChange state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
+| `updateInboxMessageStatesByIds(InboxMessageStateChange state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
 | `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked App Inbox Message` event; returns whether it was queued |
 | `clearInbox()` | Remove every message for the current company; returns how many were removed |
 | `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
