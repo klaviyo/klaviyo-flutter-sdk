@@ -22,6 +22,10 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
 
+### Changed
+
+- **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v100).
+
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0

@@ -51,7 +51,7 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 
 | Platform | Minimum Version |
 |----------|----------------|
-| Flutter  | 3.27.0+        |
+| Flutter  | 3.41.0+ with Swift Package Manager (recommended); 3.27.0+ with CocoaPods, until the May 2027 release |
 | Dart     | 3.x            |
 | iOS      | 15.0+          |
 | Android `minSdkVersion` | 23+ |
@@ -69,7 +69,7 @@ dependencies:
   klaviyo_flutter_sdk: ^1.0.0
 ```
 
-On iOS, the plugin installs through Swift Package Manager (SwiftPM), which needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
+On iOS, Swift Package Manager (SwiftPM) is the recommended install path. It needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
 
 ```bash
 flutter config --enable-swift-package-manager
@@ -77,7 +77,7 @@ flutter config --enable-swift-package-manager
 
 Apps on Flutter 3.27–3.40, or with SwiftPM turned off, install through CocoaPods (see [iOS Setup](#ios-setup)).
 
-> **Coming in 1.0 (December):** Swift Package Manager becomes the primary iOS install path. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 reach CocoaPods only through Klaviyo's own CocoaPods source (see [iOS Setup](#ios-setup)), and that ends with the May 2027 release. After that, new native iOS fixes ship only through SwiftPM, which needs Flutter 3.41+. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+> **CocoaPods is available until the May 2027 release.** CocoaPods trunk is read-only, so native iOS releases after 5.6.0 reach CocoaPods only through Klaviyo's own CocoaPods source (see [iOS Setup](#ios-setup)). That source carries native iOS releases up to and including the May 2027 release. After that, new native iOS fixes ship only through SwiftPM, which needs Flutter 3.41+. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 A complete working example is available in the [`example/`](example/) directory.
 
