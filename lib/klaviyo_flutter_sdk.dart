@@ -14,6 +14,8 @@ export 'src/models/form_lifecycle_event.dart';
 export 'src/models/auth_token.dart';
 export 'src/models/klaviyo_push_action.dart';
 export 'src/models/inbox_message.dart';
+export 'src/models/inbox_content.dart';
+export 'src/models/inbox_message_state.dart';
 export 'src/models/inbox_action.dart';
 export 'src/models/inbox_destination.dart';
 export 'src/models/inbox_page.dart';

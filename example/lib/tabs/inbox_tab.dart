@@ -433,13 +433,13 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
   Widget _messageRow(BuildContext context, InboxMessage message) {
     final theme = Theme.of(context);
     final expanded = _expandedDetails.contains(message.id);
-    final isRead = message.isRead;
+    final isRead = message.state.isRead;
 
     return TestId(
       'inbox_message_${message.id}',
       merge: false,
       child: Container(
-        color: message.isArchived
+        color: message.state.isArchived
             ? const Color(0xFFFBDADA)
             : isRead
                 ? theme.colorScheme.surfaceContainerHigh
@@ -508,15 +508,19 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                   child: TextButton.icon(
                     onPressed: () => _controller.setMessageState(
                       message.id,
-                      message.isArchived
+                      message.state.isArchived
                           ? InboxMessageStateChange.unarchived
                           : InboxMessageStateChange.archived,
                     ),
                     icon: Icon(
-                      message.isArchived ? Icons.unarchive : Icons.archive,
+                      message.state.isArchived
+                          ? Icons.unarchive
+                          : Icons.archive,
                       size: 18,
                     ),
-                    label: Text(message.isArchived ? 'Unarchive' : 'Archive'),
+                    label: Text(
+                      message.state.isArchived ? 'Unarchive' : 'Archive',
+                    ),
                   ),
                 ),
                 const Spacer(),
@@ -544,20 +548,36 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
 
   /// The raw SDK values, kept for validation but out of the way until asked for.
   Widget _details(BuildContext context, InboxMessage message) {
+    final content = message.content;
     final fields = <MapEntry<String, String?>>[
       MapEntry('id', message.id),
-      MapEntry('source', message.source.rawValue),
+      MapEntry('type', message.type.name),
+      MapEntry('delivery', message.delivery.rawValue),
       MapEntry('sentAt', InboxFormatting.dateTime(message.sentAt)),
-      MapEntry('receivedAt', InboxFormatting.dateTime(message.receivedAt)),
+      MapEntry('thumbnailUrl', message.thumbnailUrl),
       MapEntry(
         'defaultDestination',
         InboxFormatting.destination(message.defaultDestination),
       ),
-      MapEntry('media', InboxFormatting.media(message)),
-      MapEntry('collapseId', message.collapseId),
-      MapEntry('badge', message.badge?.toString()),
-      MapEntry('isRead', '${message.isRead}'),
-      MapEntry('isArchived', '${message.isArchived}'),
+      MapEntry('isRead', '${message.state.isRead}'),
+      MapEntry('isArchived', '${message.state.isArchived}'),
+      // Content-specific fields, by what the message carries.
+      ...switch (content) {
+        PushContent() => [
+            MapEntry('content.title', content.title),
+            MapEntry('content.body', content.body),
+            MapEntry(
+              'receivedAt',
+              InboxFormatting.dateTime(content.receivedAt),
+            ),
+            MapEntry('media', InboxFormatting.media(content)),
+            MapEntry('badge', InboxFormatting.badge(content)),
+          ],
+        UnknownContent() => [
+            MapEntry('content.rawType', content.rawType),
+            MapEntry('content.json', content.json),
+          ],
+      },
     ];
 
     return Padding(
@@ -571,15 +591,19 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
             for (final field in fields)
               if (field.value != null && field.value!.isNotEmpty)
                 _detailLine(context, field.key, field.value!),
-            for (var i = 0; i < message.actions.length; i++)
-              _detailLine(
-                context,
-                'action ${i + 1} (${message.actions[i].id})',
-                '${message.actions[i].label}: '
-                    '${InboxFormatting.destination(message.actions[i].destination)}',
-              ),
-            for (final entry in InboxFormatting.customData(message))
-              _detailLine(context, 'customData.${entry.key}', entry.value),
+            if (content is PushContent) ...[
+              for (var i = 0; i < content.actions.length; i++)
+                _detailLine(
+                  context,
+                  'action ${i + 1} (${content.actions[i].id})',
+                  '${content.actions[i].label}: '
+                      '${InboxFormatting.destination(content.actions[i].destination)}',
+                ),
+              for (final entry in InboxFormatting.customData(content))
+                _detailLine(context, 'customData.${entry.key}', entry.value),
+            ],
+            for (final entry in InboxFormatting.attribution(message))
+              _detailLine(context, 'attribution.${entry.key}', entry.value),
           ],
         ),
       ),
