@@ -23,7 +23,7 @@ class _FakeInboxApi {
 
   int fetchCalls = 0;
   int countCalls = 0;
-  final List<(String, InboxMessageState)> stateCalls = [];
+  final List<(String, InboxMessageStateChange)> stateCalls = [];
   bool? lastUpdateResult;
 
   /// When set, a page read waits on it, so a test can hold a fetch open.
@@ -134,7 +134,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inbox_read_toggle_msg-1')));
     await tester.pumpAndSettle();
 
-    expect(fake.stateCalls, [('msg-1', InboxMessageState.read)]);
+    expect(fake.stateCalls, [('msg-1', InboxMessageStateChange.read)]);
     // The initial read, then the read after the change.
     expect(fake.fetchCalls, 2);
     // No notice: the message existed.
@@ -154,7 +154,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('inbox_archive_toggle_msg-1')));
     await tester.pumpAndSettle();
 
-    expect(fake.stateCalls, [('msg-1', InboxMessageState.unarchived)]);
+    expect(fake.stateCalls, [('msg-1', InboxMessageStateChange.unarchived)]);
 
     await tester.pumpWidget(const SizedBox());
     await fake.close();

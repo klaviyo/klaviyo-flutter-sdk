@@ -493,8 +493,8 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                     onPressed: () => _controller.setMessageState(
                       message.id,
                       isRead
-                          ? InboxMessageState.unread
-                          : InboxMessageState.read,
+                          ? InboxMessageStateChange.unread
+                          : InboxMessageStateChange.read,
                     ),
                     icon: Icon(
                       isRead ? Icons.mark_email_unread : Icons.mark_email_read,
@@ -509,8 +509,8 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                     onPressed: () => _controller.setMessageState(
                       message.id,
                       message.isArchived
-                          ? InboxMessageState.unarchived
-                          : InboxMessageState.archived,
+                          ? InboxMessageStateChange.unarchived
+                          : InboxMessageStateChange.archived,
                     ),
                     icon: Icon(
                       message.isArchived ? Icons.unarchive : Icons.archive,

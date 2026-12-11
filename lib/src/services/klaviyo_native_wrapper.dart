@@ -6,7 +6,7 @@ import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
 import '../models/inbox_filter.dart';
 import '../models/inbox_filters.dart';
-import '../models/inbox_message_state.dart';
+import '../models/inbox_message_state_change.dart';
 import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
@@ -554,7 +554,7 @@ class KlaviyoNativeWrapper {
   /// altered it. Applying a state a message already reflects is idempotent.
   Future<bool> updateInboxMessageState(
     String messageId,
-    InboxMessageState state,
+    InboxMessageStateChange state,
   ) async {
     try {
       final result = await _channel.invokeMethod<bool>(
@@ -619,7 +619,7 @@ class KlaviyoNativeWrapper {
   /// The bulk form of [updateInboxMessageState]. Native applies it to the
   /// current company's messages in one change.
   Future<int> updateInboxMessageStates(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     InboxFilter filter,
   ) async {
     try {
@@ -640,7 +640,7 @@ class KlaviyoNativeWrapper {
   ///
   /// Native ignores IDs it has no message for and counts a repeated ID once.
   Future<int> updateInboxMessageStatesByIds(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     List<String> messageIds,
   ) async {
     try {

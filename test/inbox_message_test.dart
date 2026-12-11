@@ -340,12 +340,12 @@ void main() {
     });
   });
 
-  group('InboxMessageState', () {
+  group('InboxMessageStateChange', () {
     test('wire values match the native contract', () {
-      expect(InboxMessageState.read.wireValue, 'read');
-      expect(InboxMessageState.unread.wireValue, 'unread');
-      expect(InboxMessageState.archived.wireValue, 'archived');
-      expect(InboxMessageState.unarchived.wireValue, 'unarchived');
+      expect(InboxMessageStateChange.read.wireValue, 'read');
+      expect(InboxMessageStateChange.unread.wireValue, 'unread');
+      expect(InboxMessageStateChange.archived.wireValue, 'archived');
+      expect(InboxMessageStateChange.unarchived.wireValue, 'unarchived');
     });
   });
 }

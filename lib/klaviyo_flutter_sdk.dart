@@ -17,7 +17,7 @@ export 'src/models/inbox_message.dart';
 export 'src/models/inbox_action.dart';
 export 'src/models/inbox_destination.dart';
 export 'src/models/inbox_page.dart';
-export 'src/models/inbox_message_state.dart';
+export 'src/models/inbox_message_state_change.dart';
 export 'src/models/inbox_filters.dart';
 export 'src/models/inbox_filter.dart';
 export 'src/enums/klaviyo_log_level.dart';

@@ -1377,7 +1377,7 @@ extension KlaviyoFlutterSdkPlugin {
     }
 
     /// Maps the Dart wire value onto the native state enum.
-    static func inboxMessageState(from wireValue: String) -> InboxMessageState? {
+    static func inboxMessageState(from wireValue: String) -> InboxMessageStateChange? {
         switch wireValue {
         case "read": return .read
         case "unread": return .unread
