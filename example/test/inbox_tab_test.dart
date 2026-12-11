@@ -68,6 +68,8 @@ InboxMessage _message({
   bool isArchived = false,
   List<InboxAction> actions = const [],
   Map<String, String> customData = const {},
+  Map<String, String> attribution = const {},
+  InboxContent? content,
 }) =>
     InboxMessage(
       id: id,
@@ -77,13 +79,16 @@ InboxMessage _message({
         type: InboxDestinationType.deepLink,
         url: 'app://product/1',
       ),
-      customData: customData,
-      actions: actions,
+      content: content ??
+          PushContent(
+            actions: actions,
+            customData: customData,
+            receivedAt: DateTime.utc(2026, 11, 23, 10, 41, 5),
+          ),
       sentAt: DateTime.utc(2026, 11, 23, 10, 41, 2),
-      receivedAt: DateTime.utc(2026, 11, 23, 10, 41, 5),
-      isRead: isRead,
-      isArchived: isArchived,
-      source: InboxMessageSource.captured,
+      delivery: InboxMessageDelivery.captured,
+      state: InboxMessageState(isRead: isRead, isArchived: isArchived),
+      attribution: attribution,
     );
 
 Future<void> _pumpTab(WidgetTester tester, _FakeInboxApi fake) async {
@@ -173,6 +178,63 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await fake.close();
+  });
+
+  testWidgets('shows the envelope fields and the attribution in details', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(
+      messages: [
+        _message(attribution: {'tm': 'tm-1', r'$flow': 'F1'}),
+      ],
+    );
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_details_button_msg-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('type'), findsOneWidget);
+    expect(find.text('push'), findsOneWidget);
+    expect(find.text('delivery'), findsOneWidget);
+    expect(find.text('captured'), findsOneWidget);
+    expect(find.text('attribution.tm'), findsOneWidget);
+    expect(find.text('tm-1'), findsOneWidget);
+    expect(find.text(r'attribution.$flow'), findsOneWidget);
+    expect(find.text('collapseId'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('shows an unknown message with its raw type and JSON', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(
+      messages: [
+        _message(
+          content: const UnknownContent(
+            rawType: 'coupon',
+            json: '{"code":"SAVE10"}',
+          ),
+        ),
+      ],
+    );
+    await _pumpTab(tester, fake);
+
+    // The envelope title is still the row.
+    expect(find.text('Hello'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_details_button_msg-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('unknown'), findsOneWidget);
+    expect(find.text('content.rawType'), findsOneWidget);
+    expect(find.text('coupon'), findsOneWidget);
+    expect(find.text('content.json'), findsOneWidget);
+    expect(find.text('{"code":"SAVE10"}'), findsOneWidget);
+    // Push-only fields are not shown for content this version cannot read.
+    expect(find.text('receivedAt'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('shows details only when asked', (tester) async {

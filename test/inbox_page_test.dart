@@ -5,10 +5,9 @@ Map<String, dynamic> messageMap(String id) => {
       'id': id,
       'defaultDestination': {'type': 'open_app'},
       'sentAt': 1700000000000,
-      'receivedAt': 1700000005000,
-      'isRead': false,
-      'isArchived': false,
-      'source': 'captured',
+      'delivery': 'captured',
+      'state': {'isRead': false, 'isArchived': false},
+      'content': {'type': 'push', 'receivedAt': 1700000005000},
     };
 
 void main() {

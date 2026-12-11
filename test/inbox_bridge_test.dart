@@ -42,13 +42,15 @@ void main() {
             'id': 'msg-1',
             'title': 'Hello',
             'defaultDestination': {'type': 'open_app'},
-            'customData': <String, String>{},
-            'actions': <dynamic>[],
             'sentAt': 1700000000000,
-            'receivedAt': 1700000005000,
-            'isRead': false,
-            'isArchived': false,
-            'source': 'captured',
+            'delivery': 'captured',
+            'state': {'isRead': false, 'isArchived': false},
+            'content': {
+              'type': 'push',
+              'actions': <dynamic>[],
+              'customData': <String, String>{},
+              'receivedAt': 1700000005000,
+            },
           },
         ],
         'nextCursor': nextCursor,
@@ -365,7 +367,8 @@ void main() {
           );
 
       await expectLater(
-        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageStateChange.read),
+        KlaviyoSDK()
+            .updateInboxMessageState('msg-1', InboxMessageStateChange.read),
         throwsA(
           isA<KlaviyoInboxException>().having(
             (e) => e.reason,
@@ -407,7 +410,8 @@ void main() {
     test('updateInboxMessageState reports unavailable', () async {
       unimplemented('updateInboxMessageState');
       await expectUnavailable(
-        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageStateChange.read),
+        KlaviyoSDK()
+            .updateInboxMessageState('msg-1', InboxMessageStateChange.read),
       );
     });
 
