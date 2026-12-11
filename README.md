@@ -1091,11 +1091,44 @@ await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
 final unread = await KlaviyoSDK().fetchInboxUnreadCount();
 ```
 
-A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
+A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
+
+#### The message model
+
+An `InboxMessage` is an envelope every message has, plus typed `content`:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | Opaque and stable for the life of the message |
+| `type` | `InboxMessageType.push` or `InboxMessageType.unknown`, derived from `content` |
+| `content` | `PushContent` for a push, or `UnknownContent` for a type this version of the SDK has no case for |
+| `title`, `body` | For the list row; may be a preview of the content's full text |
+| `thumbnailUrl` | An image URL for the row, or null when the message has none or its media is not an image |
+| `defaultDestination` | What tapping the message does |
+| `sentAt` | When it was sent (UTC), and the sort key |
+| `delivery` | How it reached the inbox, as an `InboxMessageDelivery` (`captured`, `server` or `external` today) |
+| `state` | An `InboxMessageState`: `isRead` and `isArchived` |
+| `attribution` | The push's tracking data as strings, without the device token |
+
+```dart
+final message = page.messages.first;
+final isUnread = !message.state.isRead;
+
+switch (message.content) {
+  case PushContent(:final media, :final actions, :final customData, :final badge):
+    // The buttons, media, custom data and badge a push carried.
+  case UnknownContent(:final rawType, :final json):
+    // A type this version has no case for, kept verbatim.
+}
+```
+
+A push whose stored content cannot be read is still a `PushContent`, with defaults, so a message is never hidden for that. `UnknownContent` is only for a type the SDK has no case for.
+
+`PushContent.badge` is an `InboxBadge` with four optional fields. On iOS they are the badge instructions the push carried (`apsBadge`, `config`, `value`, `notificationCount`). On Android it gives the push's notification count in `notificationCount` and leaves the others null. It is not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
 
 ### Updating Message State
 
-Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+Read and archived state are independent, and are stored on the device only. `message.state` is what a message is now; an `InboxMessageStateChange` is the change you ask for. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
 
 ```dart
 // One message
@@ -1131,7 +1164,7 @@ await subscription.cancel();
 
 ### Tracking Clicks
 
-When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` (a button from a `PushContent`'s `actions`) stays with your app.
 
 ```dart
 // The user tapped the message
