@@ -36,6 +36,7 @@ class _ProfileTabState extends State<ProfileTab> {
   bool _allAvailableMarketing = false;
 
   bool _isInitialized = false;
+  String? _initializedApiKey;
   String _status = 'Enter your Klaviyo API key to initialize';
   String? _currentEmail;
   String? _currentPhoneNumber;
@@ -69,6 +70,7 @@ class _ProfileTabState extends State<ProfileTab> {
           if (!mounted) return;
           setState(() {
             _isInitialized = true;
+            _initializedApiKey = savedApiKey;
             _status = 'SDK already initialized';
           });
         }
@@ -131,6 +133,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
       setState(() {
         _isInitialized = true;
+        _initializedApiKey = apiKey;
         _status = 'SDK initialized successfully!';
       });
     } catch (e) {
@@ -308,6 +311,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
       setState(() {
         _isInitialized = false;
+        _initializedApiKey = null;
         _currentEmail = null;
         _currentPhoneNumber = null;
         _currentExternalId = null;
@@ -458,7 +462,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     _buildProfileValueRow(
                       'profile_current_company_id_text',
                       'Company ID',
-                      _apiKeyController.text.trim(),
+                      _initializedApiKey,
                     ),
                     _buildProfileValueRow(
                       'profile_current_email_text',

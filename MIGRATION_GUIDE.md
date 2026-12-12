@@ -35,8 +35,8 @@ iOS 15 supports the same devices as iOS 13 (iPhone 6s and newer), so this doesn'
 | `KlaviyoSDK().onPushNotification`, `silent_push_received` events | `KlaviyoSDK().onPushData` in the foreground. Use `KlaviyoSDK.onBackgroundPushData` for background delivery. Both receive `KlaviyoPushData`. |
 | `KlaviyoSDK().onPushAction` | `KlaviyoSDK().onPushOpened`. The action is on the same event, so a tap emits one event instead of two. |
 | `KlaviyoPushAction` | `KlaviyoPushOpened`, which says what was tapped in `tap`. |
-| `OpenWebUrl` (`url`) | `KlaviyoPushOpened` with `tap == KlaviyoPushTap.webUrl`. Read `webUrl`. |
-| `ActionButtonTapped` (`buttonId`, `label`, `action`, `url`) | `KlaviyoPushOpened.button`. If present, read `id`, `label`, `action` (a `KlaviyoPushButtonAction`) and `url`. The button may also be set for a web URL tap. |
+| `OpenWebUrl` (`url`) | `KlaviyoPushOpened.webUrl`. It's set when `tap == KlaviyoPushTap.webUrl`, and for an `open_url` action button, where `tap == KlaviyoPushTap.actionButton`. |
+| `ActionButtonTapped` (`buttonId`, `label`, `action`, `url`) | `KlaviyoPushOpened.button`, set when `tap == KlaviyoPushTap.actionButton`. Read `id`, `label`, `action` (a `KlaviyoPushButtonAction`) and `url`. For an `open_url` button, `webUrl` is also set. |
 | `KlaviyoNotInitializedException`, `KlaviyoInvalidApiKeyException`, `KlaviyoNetworkException`, `KlaviyoProfileException`, `KlaviyoEventException`, `KlaviyoPushException`, `KlaviyoFormException`, `KlaviyoConfigurationException`, `KlaviyoPermissionException` | `KlaviyoException`. Catch `KlaviyoException` and check `code` for errors that provide one. |
 | `KlaviyoException.originalError` typed `dynamic` | Same field, now typed `Object?`. Code that called members on it without a check or cast stops compiling. |
 | `ClassifiedProviderError`, `classifyAuthTokenProviderError` and `parseAuthTokenRequestedEventId` | None. These were internal helpers for the auth token bridge. The public package now exports only `AuthTokenProvider` from `auth_token.dart`. |
@@ -62,9 +62,9 @@ KlaviyoSDK().onPushAction.listen((action) {
 // After
 KlaviyoSDK().onPushOpened.listen((opened) {
   handleOpen(opened.payload);
-  switch (opened.tap) {
-    case KlaviyoPushTap.webUrl: handleUrl(opened.webUrl!);
-    default: break;
+  final url = opened.webUrl;
+  if (url != null) {
+    handleUrl(url);
   }
   final button = opened.button;
   if (button != null) {
