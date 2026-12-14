@@ -159,6 +159,14 @@ extension KlaviyoFlutterSdkPlugin {
                 result(error)
                 return
             }
+            guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                result(FlutterError(
+                    code: "INVALID_API_KEY",
+                    message: "apiKey must not be empty or whitespace",
+                    details: nil
+                ))
+                return
+            }
             KlaviyoSDK().initialize(with: apiKey)
             result(nil)
 

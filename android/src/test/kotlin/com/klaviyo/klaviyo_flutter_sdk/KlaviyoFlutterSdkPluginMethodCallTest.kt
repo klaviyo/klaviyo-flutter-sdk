@@ -445,9 +445,16 @@ class KlaviyoFlutterSdkPluginMethodCallTest {
     }
 
     @Test
-    fun `initialize reports INIT_ERROR when the key is missing`() {
-        call("initialize", emptyMap())
+    fun `initialize rejects a missing, empty or whitespace key without initializing or saving it`() {
+        mockkObject(BackgroundPushDataStore)
 
-        verify { result.error("INIT_ERROR", "Failed to initialize Klaviyo", any()) }
+        listOf(emptyMap(), mapOf("apiKey" to ""), mapOf("apiKey" to "  \n\t")).forEach { args ->
+            call("initialize", args)
+        }
+
+        verify(exactly = 3) { result.error("INVALID_API_KEY", any(), null) }
+        verify(exactly = 0) { Klaviyo.initialize(any(), any()) }
+        verify(exactly = 0) { BackgroundPushDataStore.saveApiKey(any(), any()) }
+        verify(exactly = 0) { result.success(any()) }
     }
 }

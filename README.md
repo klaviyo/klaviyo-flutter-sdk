@@ -97,6 +97,8 @@ void main() async {
 }
 ```
 
+`initialize` throws a `KlaviyoException` with code `INVALID_API_KEY` if the API key is empty or only whitespace. The native SDK isn't called and nothing is saved, so an earlier successful `initialize` stays in effect. Other failures throw a `KlaviyoException` with no code.
+
 ## Platform Setup
 
 The Flutter plugin depends on the native Swift and Android SDKs, which are automatically installed by the plugin. On Android, required permissions are also automatically added via manifest merging.
