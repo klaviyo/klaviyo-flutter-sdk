@@ -1104,7 +1104,7 @@ switch (message.content) {
 }
 ```
 
-`PushContent.badge` is an `InboxBadge` with four optional fields. On iOS they are the badge instructions the push carried (`apsBadge`, `config`, `value`, `notificationCount`). On Android it gives the push's notification count in `notificationCount` and leaves the others null. It is not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
+A push's `badge` is what the push set for the app icon, not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
 
 ### Updating Message State
 
