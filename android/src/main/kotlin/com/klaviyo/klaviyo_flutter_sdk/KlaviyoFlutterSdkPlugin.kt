@@ -375,10 +375,13 @@ class KlaviyoFlutterSdkPlugin :
         when (call.method) {
             "initialize" -> {
                 val apiKey = call.argument<String>("apiKey")
+                if (apiKey.isNullOrBlank()) {
+                    result.error("INVALID_API_KEY", "apiKey must not be empty or whitespace", null)
+                    return
+                }
 
                 try {
-                    // Initialize Klaviyo SDK
-                    Klaviyo.initialize(apiKey!!, applicationContext)
+                    Klaviyo.initialize(apiKey, applicationContext)
                     BackgroundPushDataStore.saveApiKey(applicationContext, apiKey)
                     result.success(null)
                 } catch (e: Exception) {

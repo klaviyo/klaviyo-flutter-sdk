@@ -3,6 +3,8 @@
 /// [code] is `null` unless one of these applies:
 /// - `PUSH_TOKEN_ERROR`: a push token registration failure, delivered as an
 ///   error on `KlaviyoSDK.onPushToken`.
+/// - `INVALID_API_KEY`: `KlaviyoSDK.initialize` was called with an empty or
+///   whitespace-only API key.
 class KlaviyoException implements Exception {
   /// A description of what failed.
   final String message;
