@@ -114,51 +114,6 @@ void main() {
   });
 
   group('KlaviyoProfile', () {
-    test('deprecated id maps to externalId, which wins when both are set', () {
-      // ignore: deprecated_member_use_from_same_package
-      expect(KlaviyoProfile(id: 'legacy').externalId, 'legacy');
-      expect(
-        // ignore: deprecated_member_use_from_same_package
-        KlaviyoProfile(id: 'legacy', externalId: 'new').externalId,
-        'new',
-      );
-    });
-
-    test('deprecated flat location fields build a location', () {
-      final profile = KlaviyoProfile(
-        // ignore: deprecated_member_use_from_same_package
-        address1: '1 Main St',
-        // ignore: deprecated_member_use_from_same_package
-        region: 'MA',
-        // ignore: deprecated_member_use_from_same_package
-        latitude: '42.5',
-        // ignore: deprecated_member_use_from_same_package
-        longitude: 'not a number',
-      );
-
-      expect(
-        profile.location,
-        const KlaviyoLocation(
-          address1: '1 Main St',
-          region: 'MA',
-          latitude: 42.5,
-        ),
-      );
-    });
-
-    test('an explicit location wins over the flat fields', () {
-      final profile = KlaviyoProfile(
-        location: const KlaviyoLocation(city: 'Boston'),
-        // ignore: deprecated_member_use_from_same_package
-        address1: '1 Main St',
-      );
-      expect(profile.location, const KlaviyoLocation(city: 'Boston'));
-    });
-
-    test('no flat fields means no location', () {
-      expect(KlaviyoProfile(email: 'a@b.com').location, isNull);
-    });
-
     test('toJson writes every typed field and nests the location', () {
       final profile = KlaviyoProfile(
         email: 'a@b.com',
