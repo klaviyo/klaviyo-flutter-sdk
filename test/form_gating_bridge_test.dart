@@ -27,12 +27,17 @@ void main() {
     return response.future.then((data) => codec.decodeEnvelope(data!) as bool);
   }
 
+  final calls = <MethodCall>[];
+
   setUpAll(() async {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
       const MethodChannel('klaviyo_sdk'),
-      (_) async => null,
+      (call) async {
+        calls.add(call);
+        return null;
+      },
     );
     messenger.setMockStreamHandler(
       const EventChannel('klaviyo_events'),
@@ -46,69 +51,48 @@ void main() {
     await KlaviyoSDK().initialize(apiKey: 'test');
   });
 
-  test('native gate with no listener allows immediately without replay',
+  final sdk = KlaviyoSDK();
+
+  test('legacy observation does not opt into gating', () async {
+    calls.clear();
+    final subscription = sdk.onFormLifecycleEvent.listen((_) {});
+    try {
+      final replies = <bool>[];
+      final response = sendDisplayQuery('unobserved').then(replies.add);
+      await pumpEventQueue();
+      expect(replies, [true]);
+      await response;
+      expect(calls, isEmpty);
+    } finally {
+      await subscription.cancel();
+    }
+  });
+
+  test('explicit gate returns its synchronous decision and can be removed',
       () async {
-    final replies = <bool>[];
-    final response = sendDisplayQuery('unobserved').then(replies.add);
-    await pumpEventQueue();
-    expect(replies, [true]);
-    await response;
+    calls.clear();
+    final received = <String>[];
+    await sdk.registerFormWillDisplayHandler((form) {
+      received.add(form.formId);
+      expect(form.formName, 'Test form');
+      expect(form.formType, 'POPUP');
+      return form.formId != 'blocked';
+    });
+    expect(calls.single.method, 'registerFormWillDisplayHandler');
+    expect(await sendDisplayQuery('blocked'), isFalse);
+    expect(await sendDisplayQuery('allowed'), isTrue);
+    expect(received, ['blocked', 'allowed']);
 
-    final events = <FormWillDisplay>[];
-    final subscription =
-        KlaviyoNativeWrapper().onFormWillDisplay.listen(events.add);
-    await pumpEventQueue();
-    expect(events, isEmpty);
-    await subscription.cancel();
+    await sdk.unregisterFormWillDisplayHandler();
+    expect(calls.last.method, 'unregisterFormWillDisplayHandler');
+    expect(await sendDisplayQuery('blocked'), isTrue);
+    expect(received, ['blocked', 'allowed']);
   });
 
-  test('unanswered native gate fails open at three seconds', () async {
-    final events = <FormWillDisplay>[];
-    final subscription =
-        KlaviyoNativeWrapper().onFormWillDisplay.listen(events.add);
-    final replies = <bool>[];
-    final elapsed = Stopwatch()..start();
-    final response = sendDisplayQuery('unanswered').then(replies.add);
-    await pumpEventQueue();
-    expect(events, hasLength(1));
-
-    try {
-      expect(replies, isEmpty);
-      await response.timeout(const Duration(seconds: 4));
-      expect(replies, [true]);
-      expect(elapsed.elapsedMilliseconds, greaterThanOrEqualTo(2900));
-
-      events.single.reject();
-      await pumpEventQueue();
-      expect(replies, [true]);
-    } finally {
-      events.single.accept();
-      await response;
-      await subscription.cancel();
-    }
-  });
-
-  test('async rejection before the deadline reaches native once', () async {
-    final events = <FormWillDisplay>[];
-    final subscription =
-        KlaviyoNativeWrapper().onFormWillDisplay.listen(events.add);
-    final replies = <bool>[];
-    final response = sendDisplayQuery('rejected').then(replies.add);
-    await pumpEventQueue();
-    expect(events, hasLength(1));
-
-    try {
-      expect(replies, isEmpty);
-      events.single.reject();
-      await response;
-      expect(replies, [false]);
-      events.single.accept();
-      await pumpEventQueue();
-      expect(replies, [false]);
-    } finally {
-      events.single.accept();
-      await response;
-      await subscription.cancel();
-    }
+  test('replacement takes effect and a throwing gate allows display', () async {
+    await sdk.registerFormWillDisplayHandler((_) => false);
+    await sdk.registerFormWillDisplayHandler((_) => throw StateError('test'));
+    expect(await sendDisplayQuery('next'), isTrue);
+    await sdk.unregisterFormWillDisplayHandler();
   });
 }

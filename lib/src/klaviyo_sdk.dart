@@ -921,28 +921,18 @@ class KlaviyoSDK {
         }
       });
 
-  /// Get form will display events stream for form gating.
+  /// Register a synchronous gate to decide whether a form should display.
   ///
-  /// Subscribe to this stream to receive [FormWillDisplay] events before
-  /// a form is shown. Call [FormWillDisplay.accept] to allow the form,
-  /// or [FormWillDisplay.reject] to block it. Only the first call takes
-  /// effect; subsequent calls are ignored.
-  ///
-  /// If neither is called, the native SDK's timeout will fail-open and
-  /// allow the form to display.
-  ///
-  /// Example:
-  /// ```dart
-  /// klaviyo.onFormWillDisplay.listen((event) {
-  ///   if (shouldBlockForm(event.formId)) {
-  ///     event.reject();
-  ///   } else {
-  ///     event.accept();
-  ///   }
-  /// });
-  /// ```
-  Stream<FormWillDisplay> get onFormWillDisplay =>
-      _nativeWrapper.onFormWillDisplay;
+  /// Return true to allow the form or false to block it. A new handler replaces
+  /// the previous one. Without a handler, forms continue to display normally.
+  Future<void> registerFormWillDisplayHandler(
+    bool Function(FormWillDisplay) handler,
+  ) =>
+      _nativeWrapper.registerFormWillDisplayHandler(handler);
+
+  /// Remove the gate previously set by [registerFormWillDisplayHandler].
+  Future<void> unregisterFormWillDisplayHandler() =>
+      _nativeWrapper.unregisterFormWillDisplayHandler();
 
   /// Private methods
   void _ensureInitialized() {

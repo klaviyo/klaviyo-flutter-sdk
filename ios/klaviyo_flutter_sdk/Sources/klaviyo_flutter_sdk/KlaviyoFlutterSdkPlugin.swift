@@ -1,7 +1,7 @@
 // swiftlint:disable file_length
 import Flutter
 #if canImport(KlaviyoForms)
-import KlaviyoForms
+@_spi(KlaviyoPrivate) import KlaviyoForms
 #endif
 import KlaviyoSwift
 #if canImport(KlaviyoLocation)
@@ -52,6 +52,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     private static var didAddApplicationDelegate = false
     private var formsEpoch: String?
     private var formsOwner: ObjectIdentifier?
+    private weak var displayGateOwner: EngineEventStream?
     private lazy var formsFailureForwarder: () -> Void = { [weak self] in
         guard let self, let epoch = formsEpoch, let owner = formsOwner else { return }
         DispatchQueue.main.async { [weak self] in
@@ -337,6 +338,34 @@ extension KlaviyoFlutterSdkPlugin {
                     "Swift Package Manager builds always include forms.",
                 details: nil
             ))
+            #endif
+
+        case "registerFormWillDisplayHandler":
+            #if canImport(KlaviyoForms)
+            guard let engine else {
+                result(FlutterError(code: "FORMS_ERROR", message: "Flutter engine unavailable", details: nil))
+                return
+            }
+            DispatchQueue.main.async {
+                self.registerDisplayGate(for: engine)
+                result(nil)
+            }
+            #else
+            result(FlutterError(
+                code: "FORMS_NOT_AVAILABLE",
+                message: "Forms module not included",
+                details: nil
+            ))
+            #endif
+
+        case "unregisterFormWillDisplayHandler":
+            #if canImport(KlaviyoForms)
+            DispatchQueue.main.async {
+                if let engine { self.clearDisplayGate(for: engine) }
+                result(nil)
+            }
+            #else
+            result(nil)
             #endif
 
         case "startFormsPreview":
@@ -684,6 +713,9 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
 
     fileprivate func removeRegisteredEngine(_ engine: EngineEventStream) {
         registeredEngines.remove(engine)
+        #if canImport(KlaviyoForms)
+        DispatchQueue.main.async { self.clearDisplayGate(for: engine) }
+        #endif
         if backgroundChannel === engine.backgroundChannel {
             backgroundChannel = nil
             isBackgroundHandlerRegistered = false
@@ -1351,6 +1383,31 @@ extension KlaviyoFlutterSdkPlugin {
 
 @MainActor
 extension KlaviyoFlutterSdkPlugin {
+    #if canImport(KlaviyoForms)
+    private func registerDisplayGate(for engine: EngineEventStream) {
+        KlaviyoSDK().registerFormDisplayBridgeHandler { [weak engine] form, reply in
+            guard let engine else {
+                reply.resolve(true)
+                return
+            }
+            engine.methodChannel.invokeMethod("formWillDisplay", arguments: [
+                "formId": form.formId,
+                "formName": form.formName,
+                "formType": form.formType
+            ]) { result in
+                reply.resolve((result as? Bool) != false)
+            }
+        }
+        displayGateOwner = engine
+    }
+
+    private func clearDisplayGate(for engine: EngineEventStream) {
+        guard displayGateOwner === engine else { return }
+        KlaviyoSDK().unregisterFormWillDisplayHandler()
+        displayGateOwner = nil
+    }
+    #endif
+
     /// Subscribe to form lifecycle events from the iOS SDK
     func subscribeToFormLifecycleEvents() {
         #if canImport(KlaviyoForms)
@@ -1366,29 +1423,6 @@ extension KlaviyoFlutterSdkPlugin {
             ]
 
             switch event {
-            case let .formWillDisplay(formId, formName, formType, continuation):
-                DispatchQueue.main.async {
-                    guard let owner = self.formsOwner,
-                          let engine = self.registeredEngines.allObjects.first(where: {
-                              ObjectIdentifier($0) == owner
-                          })
-                    else {
-                        continuation.accept()
-                        return
-                    }
-                    engine.methodChannel.invokeMethod("formWillDisplay", arguments: [
-                        "formId": formId,
-                        "formName": formName,
-                        "formType": formType
-                    ]) { result in
-                        if let allowed = result as? Bool, !allowed {
-                            continuation.reject()
-                        } else {
-                            continuation.accept()
-                        }
-                    }
-                }
-                return
             case .formShown:
                 data["event"] = "formShown"
             case .formDismissed:

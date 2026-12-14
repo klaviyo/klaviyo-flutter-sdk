@@ -636,56 +636,55 @@ class KlaviyoNativeWrapper {
     }
   }
 
-  /// Handle reverse method calls from native (native → Dart).
-  /// Used for bounded asynchronous form-display decisions.
-  Future<dynamic> _handleMethodCall(MethodCall call) async {
-    switch (call.method) {
-      case 'formWillDisplay':
-        return _handleFormWillDisplay(call.arguments as Map);
-      default:
-        throw MissingPluginException(
-          'No handler for method ${call.method}',
-        );
+  bool Function(FormWillDisplay)? _formWillDisplayHandler;
+
+  Future<void> registerFormWillDisplayHandler(
+    bool Function(FormWillDisplay) handler,
+  ) async {
+    if (_eventSubscription == null) {
+      _channel.setMethodCallHandler(_handleMethodCall);
+    }
+    final previous = _formWillDisplayHandler;
+    _formWillDisplayHandler = handler;
+    try {
+      await _channel.invokeMethod<void>('registerFormWillDisplayHandler');
+    } catch (e) {
+      if (identical(_formWillDisplayHandler, handler)) {
+        _formWillDisplayHandler = previous;
+      }
+      throw KlaviyoException('Failed to register form display handler: $e');
     }
   }
 
-  /// Handle the formWillDisplay reverse method call from native.
-  /// Returns true (allow) or false (reject) back to the native caller.
-  Future<bool> _handleFormWillDisplay(Map arguments) async {
-    if (!_formWillDisplayController.hasListener) return true;
+  Future<void> unregisterFormWillDisplayHandler() async {
+    _formWillDisplayHandler = null;
+    try {
+      await _channel.invokeMethod<void>('unregisterFormWillDisplayHandler');
+    } catch (e) {
+      throw KlaviyoException('Failed to unregister form display handler: $e');
+    }
+  }
 
-    final formId = arguments['formId'] as String? ?? '';
-    final formName = arguments['formName'] as String? ?? '';
-    final formType = arguments['formType'] as String? ?? '';
-
-    final completer = Completer<bool>();
-    final event = FormWillDisplay(
-      formId: formId,
-      formName: formName,
-      formType: formType,
-      completer: completer,
-    );
-
-    _formWillDisplayController.add(event);
+  Future<dynamic> _handleMethodCall(MethodCall call) async {
+    if (call.method != 'formWillDisplay') {
+      throw MissingPluginException('No handler for method ${call.method}');
+    }
+    final handler = _formWillDisplayHandler;
+    final arguments = call.arguments;
+    if (handler == null || arguments is! Map) return true;
 
     try {
-      return await completer.future.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => true, // fail-open on Dart-side timeout
+      return handler(
+        FormWillDisplay(
+          formId: arguments['formId'] as String? ?? '',
+          formName: arguments['formName'] as String? ?? '',
+          formType: arguments['formType'] as String? ?? '',
+        ),
       );
     } catch (_) {
-      return true; // fail-open on error
+      return true;
     }
   }
-
-  /// Stream of [FormWillDisplay] events for form gating.
-  /// Subscribe to this to receive gating events and call accept()/reject().
-  /// Respond within three seconds; unanswered decisions fail open.
-  final _formWillDisplayController =
-      BufferedBroadcastStreamController<FormWillDisplay>();
-
-  Stream<FormWillDisplay> get onFormWillDisplay =>
-      _formWillDisplayController.stream;
 
   /// Handle native events from platform channels
   void _handleNativeEvent(dynamic event) {

@@ -36,7 +36,7 @@ class _FormsTabState extends State<FormsTab> {
 
   // Lifecycle event tracking
   StreamSubscription<FormLifecycleEvent>? _lifecycleSubscription;
-  StreamSubscription<FormWillDisplay>? _willDisplaySubscription;
+  bool _displayGateRequested = false;
   final List<String> _lifecycleEvents = [];
 
   /// Reset the static state (called when SDK is reset)
@@ -72,21 +72,24 @@ class _FormsTabState extends State<FormsTab> {
       });
     });
 
-    _willDisplaySubscription = _klaviyo.onFormWillDisplay.listen((event) {
+    if (_isRegistered) {
+      _registerDisplayGate().ignore();
+    }
+  }
+
+  Future<void> _registerDisplayGate() {
+    _displayGateRequested = true;
+    return _klaviyo.registerFormWillDisplayHandler((form) {
+      if (!mounted) return true;
       setState(() {
         final timestamp = DateTime.now().toIso8601String().substring(11, 19);
         _lifecycleEvents.add(
-          '[$timestamp] ${event.eventName} (${event.formId}) '
-          '[${event.formName}] type=${event.formType}',
+          '[$timestamp] formWillDisplay (${form.formId}) '
+          '[${form.formName}] type=${form.formType}',
         );
       });
-
-      // Uncomment to block a specific form.
-      // if (event.formId == 'FORM_ID_TO_BLOCK') {
-      //   event.reject();
-      //   return;
-      // }
-      event.accept();
+      // Return form.formId != 'FORM_ID_TO_BLOCK' to block a specific form.
+      return true;
     });
   }
 
@@ -163,6 +166,8 @@ class _FormsTabState extends State<FormsTab> {
           });
         },
       );
+      await _registerDisplayGate();
+      if (!mounted) return;
       await _klaviyo.registerForInAppForms(configuration: config);
 
       if (!mounted || _loadFailed) return;
@@ -497,7 +502,9 @@ class _FormsTabState extends State<FormsTab> {
   @override
   void dispose() {
     _lifecycleSubscription?.cancel();
-    _willDisplaySubscription?.cancel();
+    if (_displayGateRequested) {
+      _klaviyo.unregisterFormWillDisplayHandler().ignore();
+    }
     _formIdController.dispose();
     _durationController.dispose();
     _previewTokenController.dispose();

@@ -28,15 +28,18 @@ import com.klaviyo.core.config.Log
 import com.klaviyo.core.config.hasManifestKey
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.forms.FormLifecycleEvent
+import com.klaviyo.forms.FormsProvider
 import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.InAppFormsFailureHandler
 import com.klaviyo.forms.endFormsPreview
 import com.klaviyo.forms.handleFormsPreviewLink
 import com.klaviyo.forms.openForm
 import com.klaviyo.forms.registerForInAppForms
+import com.klaviyo.forms.registerFormDisplayBridgeHandler
 import com.klaviyo.forms.registerFormLifecycleHandler
 import com.klaviyo.forms.startFormsPreview
 import com.klaviyo.forms.unregisterFormLifecycleHandler
+import com.klaviyo.forms.unregisterFormWillDisplayHandler
 import com.klaviyo.forms.unregisterFromInAppForms
 import com.klaviyo.location.LocationManager
 import com.klaviyo.location.registerGeofencing
@@ -131,6 +134,7 @@ class KlaviyoFlutterSdkPlugin :
 
     companion object {
         private var formsOwner: WeakReference<KlaviyoFlutterSdkPlugin>? = null
+        private var displayGateOwner: WeakReference<KlaviyoFlutterSdkPlugin>? = null
         private val formsFailureForwarder =
             InAppFormsFailureHandler {
                 val ownerReference = formsOwner
@@ -770,57 +774,15 @@ class KlaviyoFlutterSdkPlugin :
                                 data["buttonLabel"] = event.buttonLabel
                                 data["deepLinkUrl"] = event.deepLinkUrl.toString()
                             }
-
-                            is FormLifecycleEvent.FormWillDisplay -> {
-                                Handler(Looper.getMainLooper()).post {
-                                    if (formsEpoch == null) {
-                                        event.accept()
-                                        return@post
-                                    }
-                                    channel.invokeMethod(
-                                        "formWillDisplay",
-                                        mapOf(
-                                            "formId" to event.formId,
-                                            "formName" to event.formName,
-                                            "formType" to event.formType,
-                                        ),
-                                        object : MethodChannel.Result {
-                                            override fun success(result: Any?) {
-                                                if (result as? Boolean == false) {
-                                                    event.reject()
-                                                } else {
-                                                    event.accept()
-                                                }
-                                            }
-
-                                            override fun error(
-                                                errorCode: String,
-                                                errorMessage: String?,
-                                                errorDetails: Any?,
-                                            ) {
-                                                // Fail-open on error
-                                                event.accept()
-                                            }
-
-                                            override fun notImplemented() {
-                                                // Fail-open if Dart side doesn't handle it
-                                                event.accept()
-                                            }
-                                        },
-                                    )
-                                }
-                            }
                         }
 
-                        if (event !is FormLifecycleEvent.FormWillDisplay) {
-                            Handler(Looper.getMainLooper()).post {
-                                instance?.eventSink?.success(
-                                    mapOf(
-                                        "type" to "form_lifecycle_event",
-                                        "data" to data,
-                                    ),
-                                )
-                            }
+                        Handler(Looper.getMainLooper()).post {
+                            instance?.eventSink?.success(
+                                mapOf(
+                                    "type" to "form_lifecycle_event",
+                                    "data" to data,
+                                ),
+                            )
                         }
                     }
 
@@ -831,6 +793,22 @@ class KlaviyoFlutterSdkPlugin :
                 } catch (e: Exception) {
                     result.error("FORMS_ERROR", "Failed to register for in-app forms", e.message)
                 }
+            }
+
+            "registerFormWillDisplayHandler" -> {
+                try {
+                    registerDisplayGate()
+                    result.success(null)
+                } catch (e: MissingKlaviyoModule) {
+                    result.error("FORMS_NOT_AVAILABLE", e.message, null)
+                } catch (e: Exception) {
+                    result.error("FORMS_ERROR", "Failed to register form display handler", e.message)
+                }
+            }
+
+            "unregisterFormWillDisplayHandler" -> {
+                clearDisplayGate()
+                result.success(null)
             }
 
             "startFormsPreview" -> {
@@ -1220,11 +1198,52 @@ class KlaviyoFlutterSdkPlugin :
         }
     }
 
+    @OptIn(AdvancedAPI::class)
+    private fun registerDisplayGate() {
+        if (!Registry.isRegistered<FormsProvider>()) throw MissingKlaviyoModule("forms")
+
+        val owner = WeakReference(this)
+        Klaviyo.registerFormDisplayBridgeHandler { form, reply ->
+            val channel = owner.get()?.channel
+            if (channel == null) {
+                reply.resolve(true)
+                return@registerFormDisplayBridgeHandler
+            }
+            channel.invokeMethod(
+                "formWillDisplay",
+                mapOf(
+                    "formId" to form.formId,
+                    "formName" to form.formName,
+                    "formType" to form.formType,
+                ),
+                object : Result {
+                    override fun success(result: Any?) = reply.resolve(result != false)
+
+                    override fun error(
+                        errorCode: String,
+                        errorMessage: String?,
+                        errorDetails: Any?,
+                    ) = reply.resolve(true)
+
+                    override fun notImplemented() = reply.resolve(true)
+                },
+            )
+        }
+        displayGateOwner = owner
+    }
+
+    private fun clearDisplayGate() {
+        if (displayGateOwner?.get() !== this) return
+        Klaviyo.unregisterFormWillDisplayHandler()
+        displayGateOwner = null
+    }
+
     override fun onDetachedFromEngine(
         @NonNull binding: FlutterPlugin.FlutterPluginBinding,
     ) {
         channel.setMethodCallHandler(null)
         activePlugins.remove(this)
+        clearDisplayGate()
         clearFormsRegistration()
         formsListenerEpoch = null
         eventSink?.endOfStream()
