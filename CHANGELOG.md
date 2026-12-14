@@ -26,6 +26,10 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 - **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v100).
 
+### Bug Fixes
+
+- **iOS: only Klaviyo notification taps reach `onPushOpened` and `getInitialPushNotification()`.** `handleNotificationResponse` used to report every tap it was given, so a tap on another provider's push or a local notification showed up as a Klaviyo open and could become the launch tap. It now ignores responses to non-Klaviyo notifications, as Android already does. It still passes every response to the native SDK, so keep forwarding every `didReceive` response.
+
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0

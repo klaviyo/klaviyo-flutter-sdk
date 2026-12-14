@@ -52,6 +52,88 @@ class RunnerTests: XCTestCase {
         )
     }
 
+    private let klaviyoUserInfo: [AnyHashable: Any] = ["body": ["_k": ["c": "campaign"]], "url": "app://deal"]
+    private let otherUserInfo: [AnyHashable: Any] = ["aps": ["alert": "Hello"], "provider": "other"]
+
+    private func assertPayload(
+        _ actual: [String: Any]?, _ expected: [String: Any], line: UInt = #line
+    ) {
+        XCTAssertEqual(actual as NSDictionary?, expected as NSDictionary, line: line)
+    }
+
+    private func openedPayload(_ userInfo: [AnyHashable: Any]) -> [String: Any] {
+        ["type": "push_notification_opened", "data": userInfo]
+    }
+
+    func testKlaviyoTapAtLaunchIsCachedAndRecordedAsLaunchTap() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: nil
+        )
+        assertPayload(plugin.cachedOpenedNotification, openedPayload(klaviyoUserInfo))
+        assertPayload(plugin.initialPushNotification, openedPayload(klaviyoUserInfo))
+    }
+
+    func testKlaviyoTapWhileRunningIsCachedButNotALaunchTap() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        plugin.hasBecomeActive = true
+        let action: [String: Any] = ["type": "open_url", "url": "https://example.com"]
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: action
+        )
+        var expected = openedPayload(klaviyoUserInfo)
+        expected["action"] = action
+        assertPayload(plugin.cachedOpenedNotification, expected)
+        XCTAssertNil(plugin.initialPushNotification)
+    }
+
+    func testNonKlaviyoTapAtLaunchIsIgnoredAndLeavesLaunchSlotOpen() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        var actionEvaluated = false
+        plugin.handleNotificationResponse(
+            userInfo: otherUserInfo,
+            isKlaviyoNotification: false,
+            isDismissal: false,
+            pushAction: { actionEvaluated = true; return nil }()
+        )
+        XCTAssertFalse(actionEvaluated)
+        XCTAssertNil(plugin.cachedOpenedNotification)
+        XCTAssertNil(plugin.initialPushNotification)
+
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: nil
+        )
+        assertPayload(plugin.initialPushNotification, openedPayload(klaviyoUserInfo))
+    }
+
+    func testNonKlaviyoTapAndDismissKeepCachedKlaviyoOpen() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        plugin.hasBecomeActive = true
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: nil
+        )
+        plugin.handleNotificationResponse(
+            userInfo: otherUserInfo, isKlaviyoNotification: false, isDismissal: false, pushAction: nil
+        )
+        plugin.handleNotificationResponse(
+            userInfo: otherUserInfo, isKlaviyoNotification: false, isDismissal: true, pushAction: nil
+        )
+        assertPayload(plugin.cachedOpenedNotification, openedPayload(klaviyoUserInfo))
+        XCTAssertNil(plugin.initialPushNotification)
+    }
+
+    func testKlaviyoDismissClearsCachedOpen() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: nil
+        )
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: true, pushAction: nil
+        )
+        XCTAssertNil(plugin.cachedOpenedNotification)
+        assertPayload(plugin.initialPushNotification, openedPayload(klaviyoUserInfo))
+    }
+
     func testBackgroundChannelStaysWithFirstHandlerUntilItsEngineDetaches() {
         let plugin = KlaviyoFlutterSdkPlugin.shared
         let previousChannel = plugin.backgroundChannel

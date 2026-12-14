@@ -741,7 +741,9 @@ class KlaviyoSDK {
   ///
   /// Emits exactly one [KlaviyoPushOpened] per tap, whether the user tapped
   /// the notification body, an action button, or a push that opens a web URL.
-  /// [KlaviyoPushOpened.tap] says which.
+  /// [KlaviyoPushOpened.tap] says which. Taps on other providers' pushes and
+  /// on local notifications are ignored, so the app can forward every
+  /// notification response to the plugin.
   ///
   /// An open that arrives before anyone subscribes (for example, the tap that
   /// launched the app) is held; only the most recent one is kept. The first
@@ -768,8 +770,9 @@ class KlaviyoSDK {
         );
       });
 
-  /// The push notification tap that launched or relaunched the app from a
-  /// killed state, or `null` if the app wasn't launched by a push tap.
+  /// The Klaviyo push notification tap that launched or relaunched the app
+  /// from a killed state, or `null` if the app wasn't launched by a Klaviyo
+  /// push tap.
   ///
   /// Returns the same [KlaviyoPushOpened] that [onPushOpened] emits for that
   /// tap, with [KlaviyoPushOpened.tap], [KlaviyoPushOpened.button] and
