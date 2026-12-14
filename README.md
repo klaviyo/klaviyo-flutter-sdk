@@ -1093,36 +1093,16 @@ final unread = await KlaviyoSDK().fetchInboxUnreadCount();
 
 A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
 
-#### The message model
-
-An `InboxMessage` is an envelope every message has, plus typed `content`:
-
-| Field | Meaning |
-|-------|---------|
-| `id` | Opaque and stable for the life of the message |
-| `type` | `InboxMessageType.push` or `InboxMessageType.unknown`, derived from `content` |
-| `content` | `PushContent` for a push, or `UnknownContent` for a type this version of the SDK has no case for |
-| `title`, `body` | For the list row; may be a preview of the content's full text |
-| `thumbnailUrl` | An image URL for the row, or null when the message has none or its media is not an image |
-| `defaultDestination` | What tapping the message does |
-| `sentAt` | When it was sent (UTC), and the sort key |
-| `delivery` | How it reached the inbox, as an `InboxMessageDelivery` (`captured`, `server` or `external` today) |
-| `state` | An `InboxMessageState`: `isRead` and `isArchived` |
-| `attribution` | The push's tracking data as strings, without the device token |
+A message has an envelope and typed `content`. Switch on `content` to reach a push's `actions` and `customData`:
 
 ```dart
-final message = page.messages.first;
-final isUnread = !message.state.isRead;
-
 switch (message.content) {
-  case PushContent(:final media, :final actions, :final customData, :final badge):
-    // The buttons, media, custom data and badge a push carried.
+  case PushContent(:final actions, :final customData):
+    // The buttons and custom data a push carried.
   case UnknownContent(:final rawType, :final json):
     // A type this version has no case for, kept verbatim.
 }
 ```
-
-A push whose stored content cannot be read is still a `PushContent`, with defaults, so a message is never hidden for that. `UnknownContent` is only for a type the SDK has no case for.
 
 `PushContent.badge` is an `InboxBadge` with four optional fields. On iOS they are the badge instructions the push carried (`apsBadge`, `config`, `value`, `notificationCount`). On Android it gives the push's notification count in `notificationCount` and leaves the others null. It is not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
 
