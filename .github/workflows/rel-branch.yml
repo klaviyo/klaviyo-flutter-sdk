@@ -126,6 +126,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
           ref: ${{ needs.rel_branch.outputs.branch }}
           fetch-depth: 0
 
@@ -171,6 +172,7 @@ jobs:
       - name: Commit pin
         id: commit
         env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PIN_PATHS: android/build.gradle android/build.gradle.kts ios/klaviyo_flutter_sdk.podspec ios/klaviyo_flutter_sdk/Package.swift example/ios/Runner.xcodeproj/project.pbxproj example/ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
         run: |
           set -euo pipefail
@@ -197,7 +199,7 @@ jobs:
           echo "summary=$summary" >> "$GITHUB_OUTPUT"
 
           git commit -m "chore: pin $summary"
-          git push origin "HEAD:refs/heads/$PIN_BRANCH"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$PIN_BRANCH"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Open pin PR
