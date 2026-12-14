@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (Unreleased)
+
+### Changed
+
+- **`KlaviyoProfile` and `KlaviyoEvent` equality now includes `properties`.** `==` and `hashCode` compare `properties` deeply, including nested maps and lists. Two profiles or events that differ only in `properties` used to be equal; now they are not. Null `properties` and an empty map are not equal. The SDK now depends on `package:collection`.
+
 ## 0.6.1
 
 ### Fixed
