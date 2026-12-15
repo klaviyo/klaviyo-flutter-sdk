@@ -1129,7 +1129,7 @@ await KlaviyoSDK().registerGeofencing();
 await KlaviyoSDK().unregisterGeofencing();
 ```
 
-If the app doesn't include the full location module, geofencing methods return error code `GEOFENCING_NOT_AVAILABLE` with instructions to enable it.
+If the app doesn't include the full location module, `registerGeofencing()` and `unregisterGeofencing()` complete without throwing and do nothing. The SDK logs a warning with error code `GEOFENCING_NOT_AVAILABLE` and how to enable the module, through the `KlaviyoSDK` logger from `package:logging`. On Android, the native SDK also logs an error to Logcat.
 
 ## Optional Module Configuration
 
@@ -1193,7 +1193,7 @@ klaviyoIncludeForms=false
 ENV['KLAVIYO_INCLUDE_FORMS'] = 'false'
 ```
 
-Without the forms module, forms methods will log an error and no-op gracefully (error code: `FORMS_NOT_AVAILABLE`).
+Without the forms module, forms methods complete without throwing and do nothing. The SDK logs a warning with error code `FORMS_NOT_AVAILABLE` and how to enable the module, through the `KlaviyoSDK` logger from `package:logging`. On Android, the native SDK also logs an error to Logcat. Two methods differ: `handleFormsPreviewLink()` returns `false`, and `startFormsPreview()` logs a generic failure message without the error code.
 
 ## Profile Reset (Logout)
 
