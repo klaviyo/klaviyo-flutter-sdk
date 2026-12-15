@@ -53,7 +53,7 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 |----------|----------------|
 | Flutter  | 3.27.0+        |
 | Dart     | 3.x            |
-| iOS      | 15.0+          |
+| iOS      | 13.0+          |
 | Android `minSdkVersion` | 23+ |
 | Android `compileSdkVersion` | 35+ (tracks `flutter.compileSdkVersion`) |
 | Android Gradle Plugin (AGP) | 8.6+ (AGP 9 supported, with or without built-in Kotlin) |
