@@ -18,6 +18,7 @@ class FormsTab extends StatefulWidget {
 
 class _FormsTabState extends State<FormsTab> {
   final KlaviyoSDK _klaviyo = KlaviyoSDK();
+  final TextEditingController _formIdController = TextEditingController();
   final TextEditingController _durationController = TextEditingController();
 
   // Forms preview: the pasted token is held in memory only and never logged.
@@ -35,6 +36,7 @@ class _FormsTabState extends State<FormsTab> {
 
   // Lifecycle event tracking
   StreamSubscription<FormLifecycleEvent>? _lifecycleSubscription;
+  bool _displayGateRequested = false;
   final List<String> _lifecycleEvents = [];
 
   /// Reset the static state (called when SDK is reset)
@@ -68,6 +70,26 @@ class _FormsTabState extends State<FormsTab> {
           '[$timestamp] ${event.eventName}$formIdInfo$formNameInfo$extra',
         );
       });
+    });
+
+    if (_isRegistered) {
+      _registerDisplayGate().ignore();
+    }
+  }
+
+  Future<void> _registerDisplayGate() {
+    _displayGateRequested = true;
+    return _klaviyo.registerFormWillDisplayHandler((form) {
+      if (!mounted) return true;
+      setState(() {
+        final timestamp = DateTime.now().toIso8601String().substring(11, 19);
+        _lifecycleEvents.add(
+          '[$timestamp] formWillDisplay (${form.formId}) '
+          '[${form.formName}] type=${form.formType}',
+        );
+      });
+      // Return form.formId != 'FORM_ID_TO_BLOCK' to block a specific form.
+      return true;
     });
   }
 
@@ -144,6 +166,8 @@ class _FormsTabState extends State<FormsTab> {
           });
         },
       );
+      await _registerDisplayGate();
+      if (!mounted) return;
       await _klaviyo.registerForInAppForms(configuration: config);
 
       if (!mounted || _loadFailed) return;
@@ -201,6 +225,25 @@ class _FormsTabState extends State<FormsTab> {
     return InAppFormConfig(
       sessionTimeoutDuration: Duration(seconds: seconds),
     );
+  }
+
+  Future<void> _openForm() async {
+    if (!_klaviyo.isInitialized) {
+      setState(() {
+        _status = 'SDK not initialized.';
+      });
+      return;
+    }
+    final formId = _formIdController.text;
+    await _klaviyo.openForm(formId);
+    if (!mounted) return;
+    setState(() {
+      _status =
+          'Open command handled; presentation is reported by lifecycle events.';
+      _lifecycleEvents.add(
+        '[${DateTime.now().toIso8601String().substring(11, 19)}] Open requested: $formId',
+      );
+    });
   }
 
   Future<void> _unregisterFromForms() async {
@@ -367,6 +410,25 @@ class _FormsTabState extends State<FormsTab> {
                 ],
               ),
 
+            TestId(
+              'forms_open_form_id_field',
+              child: TextField(
+                controller: _formIdController,
+                decoration: const InputDecoration(
+                  labelText: 'Form ID',
+                  border: OutlineInputBorder(),
+                  helperText: 'Register for forms before requesting a form.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TestId(
+              'forms_open_form_button',
+              child: ElevatedButton(
+                onPressed: _openForm,
+                child: const Text('Open'),
+              ),
+            ),
             const SizedBox(height: 20),
             const Text(
               'Note: In-app forms will be displayed automatically based on your Klaviyo account configuration.',
@@ -382,7 +444,7 @@ class _FormsTabState extends State<FormsTab> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Lifecycle Events',
+                    'Form Activity',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   TestId(
@@ -440,6 +502,10 @@ class _FormsTabState extends State<FormsTab> {
   @override
   void dispose() {
     _lifecycleSubscription?.cancel();
+    if (_displayGateRequested) {
+      _klaviyo.unregisterFormWillDisplayHandler().ignore();
+    }
+    _formIdController.dispose();
     _durationController.dispose();
     _previewTokenController.dispose();
     _loadTimeoutController.dispose();

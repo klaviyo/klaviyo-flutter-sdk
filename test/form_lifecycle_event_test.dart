@@ -478,7 +478,7 @@ void main() {
   });
 
   group('FormLifecycleEvent exhaustive pattern matching', () {
-    test('switch covers all subtypes', () {
+    test('ordinary lifecycle switch remains exhaustive with three cases', () {
       final events = <FormLifecycleEvent>[
         const FormShown(formId: '1', formName: 'Test'),
         const FormDismissed(formId: '2', formName: 'Test'),
@@ -491,7 +491,6 @@ void main() {
       ];
 
       final names = events.map((event) {
-        // This switch is exhaustive thanks to the sealed class
         return switch (event) {
           FormShown() => 'shown',
           FormDismissed() => 'dismissed',
@@ -500,6 +499,31 @@ void main() {
       }).toList();
 
       expect(names, ['shown', 'dismissed', 'cta']);
+    });
+  });
+
+  group('FormLifecycleEvent.fromMap crash safety', () {
+    test(
+        'fromMap throws on formWillDisplay — confirming it must not be '
+        'emitted on the raw event stream', () {
+      expect(
+        () => FormLifecycleEvent.fromMap({
+          'type': 'form_lifecycle_event',
+          'data': {
+            'event': 'formWillDisplay',
+            'formId': 'abc',
+            'formName': 'Form',
+            'formType': 'POPUP',
+          },
+        }),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('formWillDisplay'),
+          ),
+        ),
+      );
     });
   });
 }

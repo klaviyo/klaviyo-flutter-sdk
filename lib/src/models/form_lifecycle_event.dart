@@ -194,3 +194,21 @@ class FormCtaClicked extends FormLifecycleEvent {
   int get hashCode =>
       Object.hash(runtimeType, formId, formName, buttonLabel, deepLinkUrl);
 }
+
+/// Form metadata provided to the display gate before a form is shown.
+class FormWillDisplay {
+  /// The form ID.
+  final String formId;
+
+  /// The display name of the form.
+  final String formName;
+
+  /// The type of form (e.g. "POPUP", "FLYOUT", "FULLSCREEN").
+  final String formType;
+
+  const FormWillDisplay({
+    required this.formId,
+    required this.formName,
+    required this.formType,
+  });
+}

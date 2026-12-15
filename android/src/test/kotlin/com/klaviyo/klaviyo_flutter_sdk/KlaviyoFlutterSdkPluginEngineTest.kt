@@ -14,6 +14,7 @@ import com.klaviyo.core.Registry
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.FormsProvider
 import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
@@ -252,6 +253,21 @@ class KlaviyoFlutterSdkPluginEngineTest {
         engine.call("unregisterFromInAppForms", null, result)
 
         verify(exactly = 3) { result.error("FORMS_NOT_AVAILABLE", any(), null) }
+    }
+
+    @Test
+    fun `display gate reports FORMS_NOT_AVAILABLE without the forms module`() {
+        val engine = attach()
+        val result = mockk<MethodChannel.Result>(relaxed = true)
+        val provider = Registry.getOrNull<FormsProvider>()
+        Registry.unregister<FormsProvider>()
+
+        try {
+            engine.call("registerFormWillDisplayHandler", null, result)
+            verify(exactly = 1) { result.error("FORMS_NOT_AVAILABLE", any(), null) }
+        } finally {
+            provider?.let { Registry.register<FormsProvider>(it) }
+        }
     }
 
     @Test
