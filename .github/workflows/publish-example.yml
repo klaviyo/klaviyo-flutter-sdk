@@ -481,7 +481,7 @@ jobs:
             -storepass "$KEY_STORE_PASSWORD" -keypass "$KEY_PASSWORD" >/dev/null
           echo "Keystore opens and contains the '$ALIAS' alias"
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -586,7 +586,7 @@ jobs:
         || github.event_name == 'release'
         || (github.event_name == 'workflow_dispatch' && inputs.platform != 'android')
         || (github.event_name == 'pull_request' && (github.event.label.name == 'deploy-example-app' || github.event.label.name == 'deploy-example-app:ios')))
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     environment:
       name: testflight
@@ -598,8 +598,6 @@ jobs:
     defaults:
       run:
         working-directory: klaviyo_flutter_sdk
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     outputs:
       build_number: ${{ steps.result.outputs.build_number }}
       marketing_version: ${{ steps.result.outputs.marketing_version }}
@@ -625,6 +623,13 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: klaviyo_flutter_sdk
+
+      - name: Verify iOS SDK
+        run: |
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $sdk_version"
+          [[ "$sdk_version" == 27.* ]]
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -669,7 +674,7 @@ jobs:
             --build-name="$IOS_MARKETING_VERSION" --build-number=1 \
             --dart-define-from-file=build-info.json
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -830,7 +835,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
