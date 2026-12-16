@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (Unreleased)
+
+### Changed
+
+- **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v070).
+
 ## 0.6.1
 
 ### Fixed
