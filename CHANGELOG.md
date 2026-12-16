@@ -1,43 +1,85 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
-### What's New
+### Fixed
 
-- **`ProfileProperty` constants for standard profile keys** — `ProfileProperty.firstName`, `lastName`, `organization`, `title`, `image`, `address1`, `address2`, `city`, `country`, `region`, `zip`, `latitude`, `longitude` and `timezone` hold the wire keys for Klaviyo's standard profile attributes, matching the React Native SDK's `ProfileProperty`. Pass them to `setProfileAttribute` or `setProfileProperties`. Plain string keys still work. `KlaviyoProfile` and `KlaviyoLocation` use the same constants, and no wire keys changed.
-- **Event value currency** — `KlaviyoEvent` takes an optional `valueCurrency`, an ISO 4217 code (e.g. `EUR`) for the event's `value`. It is passed to the native `Event.setValueCurrency` on Android and `Event(valueCurrency:)` on iOS. Events without it are sent as before.
-- **iOS: `timezone` sets the standard profile field** — `setProfileAttribute` and `setProfileProperties` with `timezone`, `timeZone` or `time_zone` now set the profile's standard timezone on iOS, as they already did on Android. It used to be stored as a custom property.
-- **`KlaviyoFlutterPushService` can be subclassed (Android)** — The class is now `open`; a subclass is declared in your app manifest, calls `super.onMessageReceived`, and needs `firebase-messaging` as an app dependency.
+- Android: release builds on AGP 9 with R8 no longer crash at launch with `Failed to create an instance of class androidx.work.impl.WorkDatabase`. The plugin now ships a keep rule for WorkManager's database, so apps don't need their own.
 
-### Bug Fixes
+## 0.6.0
 
-- **Android: push opens and action-button taps that launch the app now reach Dart.** On a cold start the tap was handled before your Dart listener subscribed, so the `push_notification_opened` event and `onPushAction`'s `ActionButtonTapped` were dropped. The plugin now holds the most recent open and the most recent action until Dart subscribes. Reopening the app from Recents doesn't re-deliver the original tap.
-- **Android: web-link push taps now reach Dart through `onPushAction`.** A body tap that opens a web URL (`web_url`) emits `OpenWebUrl`. An `open_url` action button emits `ActionButtonTapped` with `action: 'open_url'`. If Flutter isn't listening yet, the plugin holds the tap in memory until your app returns and subscribes. If Android kills the process before delivery, Dart gets no event. The native SDK still tracks Opened Push. Requires Klaviyo Android SDK 4.7.0.
-- **Android: the plugin builds on Kotlin Gradle Plugin 1.8** — The plugin imported `kotlin.concurrent.Volatile`, which only exists from Kotlin 1.9, so host apps on KGP 1.8 (such as the Flutter 3.27 template, which ships 1.8.22) failed in `:klaviyo_flutter_sdk:compileDebugKotlin`. It now uses `kotlin.jvm.Volatile`, and the README's minimum KGP is 1.8.0.
-- **Android: camelCase profile keys now land in standard fields** — `setProfileAttribute` and `setProfileProperties` now normalize keys for standard attributes in Dart, case-insensitively and in camelCase or snake_case, before calling the native SDKs. On Android, keys such as `firstName` or `address_1` used to be saved as custom properties; they now set the standard field, matching iOS. Other keys stay custom. The README lists the supported keys.
-- **`handleUniversalTrackingLink()` threw if called before `initialize()`** — It now works before `initialize()` on iOS and Android and never throws, so universal links that open the app from a cold start are tracked and resolved even if `initialize()` hasn't run yet. On Android, the plugin registers the native SDK's lifecycle callbacks first when the SDK isn't initialized yet.
-- **`setProfile` dropped custom properties on iOS and Android** — `KlaviyoProfile.toJson` merged `properties` into the top level of the profile map, but both native plugins read them from a nested `properties` key, so custom properties passed to `setProfile` never reached Klaviyo. They are now sent under `properties`. `KlaviyoProfile.fromJson` reads them from the same nested key and still accepts JSON saved in the old top-level shape. Standard keys inside `properties`, such as `first_name`, `firstName`, `email` or `city`, set the standard field on both platforms, and the matching typed field wins if both are set. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **iOS: identifier keys in `setProfileAttribute` and `setProfileProperties` now set the identifier** — `email`, `phone_number` and `external_id` are now routed to `setEmail`, `setPhoneNumber` and `setExternalId` on both platforms. On iOS they used to be stored as custom properties. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **iOS: standard profile values with the wrong type were dropped** — `setProfile`, `setProfileAttribute` and `setProfileProperties` now convert number and bool values for standard text fields to strings, and number or numeric-string values for latitude and longitude to doubles, before calling the native SDKs. iOS used to drop them silently, for example `setProfileAttribute('first_name', 5)` or an integer latitude. A value that still can't be converted is dropped with a warning on both platforms. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **Null profile property values are ignored on both platforms** — `setProfile`, `setProfileAttribute` and `setProfileProperties` now drop null values in Dart. Android skipped them, while iOS forwarded them as JSON null, so the platforms disagreed. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **`setProfile` logs conflicts between typed fields and `properties`** — when a typed field such as `firstName` and the same key inside `properties` are both set, the typed value is kept and a warning names the ignored key. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **DateTime values in profile and event properties no longer make the call fail; they are sent as ISO 8601 strings.** `setProfile`, `setProfileAttribute`, `setProfileProperties` and `createEvent` convert a `DateTime`, including nested ones, to a UTC ISO 8601 string. Values the platform channel can't encode, such as `Duration`, `Uri` or custom classes, are dropped with a warning naming the key, and the rest of the call goes through. ([#178](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
-- **`InAppFormConfig.copyWith` dropped the infinite timeout** — copying an `InAppFormConfig.infinite()` with no arguments returned a config with the default one-hour timeout. The copy now stays infinite unless you pass a `sessionTimeoutDuration` or `isInfinite: false`.
-- **`InAppFormConfig` sent negative and sub-second timeouts wrong** — a negative `sessionTimeoutDuration` such as `Duration(seconds: -1)` was sent as `-1`, which both native plugins read as "no timeout". It is now sent as 0, which is what the native SDKs use for a negative timeout. A duration under one second was truncated to 0, meaning "time out as soon as the app backgrounds"; durations now round up to the next whole second, so they are never shorter than requested.
-- **iOS: `setBadgeCount` failures no longer escape as uncaught errors** — a native error from `setBadgeCount` used to reach the app's zone as an uncaught async error. It is now logged as a warning.
+### Breaking Changes
 
-### New Features
+- Push data now routes to `onPushData` in the foreground or `onBackgroundPushData` in the background. Register a handler with `onBackgroundPushData` to keep receiving background push data. Without a handler, background data is dropped. See the [migration guide](MIGRATION_GUIDE.md#migrating-to-v060).
+- Legacy `onPushNotification` emits `silent_push_received` only for qualifying foreground pushes, now including visible pushes with key/value pairs. It no longer emits background push data.
+- **iOS (CocoaPods): add Klaviyo's CocoaPods source to `ios/Podfile`.** Version 0.6.0 needs native iOS SDK 5.7.0, which CocoaPods trunk does not carry. Add `source 'https://github.com/klaviyo/klaviyo-swift-sdk.git'` and `source 'https://cdn.cocoapods.org/'` at the top of `ios/Podfile`, and use the same source for a `KlaviyoSwiftExtension` pod. Swift Package Manager apps are unaffected. See the [migration guide](MIGRATION_GUIDE.md).
 
-- **`KlaviyoSDK().getInitialPushNotification()`** returns the push tap that launched or relaunched the app from a killed state, or `null`. The map has the same shape as the `push_notification_opened` event. It returns the same value on every call for the life of the process, even after a stream listener received the event. Taps while the app is running never set it, and `resetProfile()` clears it. It's safe to call before `initialize()`. ([#86](https://github.com/klaviyo/klaviyo-flutter-sdk/issues/86))
+### Added
 
-### Changes
+- Typed `onPushToken`, `onPushOpened` and `onPushData` streams expose token types, tapped actions and push key/value pairs. Token registration failures arrive through `onError`.
+- `getInitialPushNotification()` returns the typed launch tap repeatedly until `resetProfile()` clears it, including before initialization. ([Launch tap getter (klaviyo-flutter-sdk#86)](https://github.com/klaviyo/klaviyo-flutter-sdk/issues/86))
+- `onBackgroundPushData` runs a registered handler for background push data, including a headless Flutter engine on Android when the process was killed.
+- Preview draft forms on a device with `startFormsPreview` or a link handled by `handleFormsPreviewLink`. End the preview with `endFormsPreview`. ([Device forms preview (klaviyo-flutter-sdk#200)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/200))
+- `ProfileProperty` provides constants for standard profile attribute keys.
+- Events accept an optional ISO 4217 `valueCurrency`.
+- Android supports AGP 9 built-in Kotlin while retaining the `kotlin-android` path for older hosts. ([AGP 9 support (klaviyo-flutter-sdk#190)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/190))
+- Android apps can subclass `KlaviyoFlutterPushService`. Overrides must call `super.onMessageReceived` and `super.onNewToken` to retain SDK handling.
 
-- **Cold-start push opens and actions go to the first subscriber once.** A push open or push action that arrives before anyone subscribes is buffered, one of each, newest wins, and a new open clears a buffered action. The first `onPushNotification` / `onPushAction` subscriber receives it once, then the buffer is cleared. Later subscribers don't receive it; use `getInitialPushNotification()` to read the launch tap whenever you need it. `resetProfile()` drops a buffered open and action.
+### Changed
 
-### Documentation
+- **Updated native iOS SDK to 5.7.0**. See [klaviyo-swift-sdk 5.7.0](https://github.com/klaviyo/klaviyo-swift-sdk/releases/tag/5.7.0).
+- **Updated native Android SDK to 4.7.0**. See [klaviyo-android-sdk 4.7.0](https://github.com/klaviyo/klaviyo-android-sdk/releases/tag/4.7.0).
+- Qualifying push data includes Klaviyo silent pushes and visible pushes with key/value pairs. Arrival and a later tap are separate data/open events.
+- On iOS, forward every remote notification with its fetch completion handler. Foreground visible-push data also uses `willPresent`, with manual forwarding required when an override does not call `super`.
+- Buffered opens and actions reach the first subscriber of each stream once. A new open clears an older held action, and `resetProfile()` clears both holds.
+- `dispose()` leaves streams open and only unregisters an auth token provider if one is registered. `KlaviyoNativeWrapper.dispose()` is a no-op.
+- `setLoggingEnabled(bool)` is the single documented logging switch. The iOS plugin's bridge logs now follow it too.
+- SDK logs no longer include push tokens, full push/form payloads or per-call profile identifiers.
+- iOS setup now documents SwiftPM, notification service extensions and CocoaPods-only module flags. Unavailable-module messages explain that SwiftPM includes forms and location.
+- The Android setup guide documents FCM service routing when using `firebase_messaging`.
+- iOS guidance clarifies silent-push delivery after a force quit.
 
-- **iOS silent push after a force quit** — The README no longer says iOS is unaffected: a force-quit app gets no silent pushes until the user reopens it or restarts the device.
-- **Using the SDK alongside `firebase_messaging` on Android** — New README section: declare `KlaviyoFlutterPushService` in your app manifest, or `firebase_messaging`'s service wins and Klaviyo pushes never display; the example app does this.
+### Deprecated
+
+These APIs are scheduled for removal in 1.0. Use the [migration table](MIGRATION_GUIDE.md#deprecated-apis) for replacements.
+
+- `onPushNotification`: use `onPushToken`, `onPushOpened` and foreground `onPushData`, plus `onBackgroundPushData` for background work.
+- `onPushAction`, `KlaviyoPushAction`, `OpenWebUrl` and `ActionButtonTapped`: use `onPushOpened` and `KlaviyoPushOpened`.
+- `onFormEvent`: use typed `onFormLifecycleEvent` events.
+- `handlePushNotificationReceived` and `handlePushNotificationOpened`: remove these Dart calls. Retain the required native push forwarding.
+- `KlaviyoNativeWrapper`: use the public `KlaviyoSDK` API. The wrapper becomes internal in 1.0.
+- `KlaviyoSDK.dispose()` and `KlaviyoNativeWrapper.dispose()`: remove calls, or explicitly await `unregisterAuthTokenProvider()` when turning off personalized forms.
+- `setLogLevel` and `KlaviyoLogLevel`: use `setLoggingEnabled(bool)` for logging on/off.
+
+### Fixed
+
+- Android FCM rotations reach `onPushToken` independently of automatic native forwarding. The newest undelivered Dart token event is held in memory only until delivery or process death.
+- Android push opens and action-button taps that launch the app now reach Dart. Reopening from Recents does not replay the original tap.
+- Android web-link taps reach typed `onPushOpened` and legacy `onPushAction`. Undelivered events are held in memory only until delivery or process death.
+- Push and form events stay with the primary UI engine when secondary Flutter engines attach, cancel or detach. ([Primary engine delivery (klaviyo-flutter-sdk#189)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/189))
+- iOS notification dismissals no longer emit push-open events. ([Dismiss handling (klaviyo-flutter-sdk#184)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/184))
+- iOS push-data forwarding rejects non-Klaviyo payloads: both entry paths require `_k` at the top level or under `body`, and duplicate foreground callbacks emit once.
+- Android host apps using Kotlin Gradle Plugin 1.8 can compile the plugin.
+- Standard profile keys accept camelCase and snake_case on both platforms.
+- iOS timezone attributes now set the standard field instead of custom properties.
+- Tracking links no longer throw before initialization. Android queues a failed pre-init click for retry, while iOS drops it unless native pre-init disk capture is enabled.
+- `setProfile` sends custom attributes under `properties`. `fromJson` also accepts the old flat shape, and typed fields win over conflicting standard keys. ([Nested profile properties (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- iOS identifier keys in `setProfileAttribute` and `setProfileProperties` now update email, phone number and external ID instead of custom properties. ([Profile identifiers (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- Standard profile text fields accept numbers and booleans as strings, and coordinates accept numbers or numeric strings. Invalid values are dropped with a warning. ([Profile value conversion (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- Null profile properties are ignored on both platforms rather than sent as JSON null on iOS. ([Null profile properties (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- Conflicts between typed profile fields and `properties` are logged, with the typed field retained. ([Profile property conflicts (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- Nested `DateTime` profile/event values serialize as ISO 8601 strings. Unsupported values are dropped with a warning instead of failing the call. ([Custom value serialization (klaviyo-flutter-sdk#178)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/178))
+- `InAppFormConfig.infinite().copyWith()` preserves its infinite timeout unless explicitly changed.
+- Form session timeouts clamp negative durations to zero and round positive sub-second durations up to whole seconds.
+- iOS `setBadgeCount` failures are caught and logged instead of escaping as uncaught asynchronous errors.
+
+### Known limitations
+
+- `KlaviyoProfile` and `KlaviyoEvent` equality and hash codes ignore custom properties, as in 0.5.0 and earlier. Compare those properties separately when needed.
+
+### Coming in 1.0
+
+- **iOS: Swift Package Manager becomes the primary install path in 1.0 (December).** CocoaPods trunk is read-only (since Dec 2, 2026), so native iOS releases after 5.6.0 are served from Klaviyo's own CocoaPods source, until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager, which needs Flutter 3.41+. Apps on older Flutter versions can keep installing through CocoaPods, but they won't get native iOS updates after that. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 ## 0.5.0
 

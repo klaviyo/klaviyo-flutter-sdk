@@ -5,7 +5,8 @@ import 'dart:async';
 ///
 /// Events for which [holdKey] returns a non-null key take one buffer slot per
 /// key: a newer event with the same key replaces the buffered one. All other
-/// events are buffered in arrival order.
+/// events are buffered in arrival order. When [maxBuffered] is set, the oldest
+/// buffered events are dropped once the buffer exceeds it.
 ///
 /// With [coalesce] set, at most one event is held while nothing is listening:
 /// further adds are dropped until a listener flushes the buffer. Use it for
@@ -14,11 +15,14 @@ import 'dart:async';
 class BufferedBroadcastStreamController<T> {
   BufferedBroadcastStreamController({
     Object? Function(T event)? holdKey,
+    int? maxBuffered,
     bool coalesce = false,
   })  : _holdKey = holdKey,
+        _maxBuffered = maxBuffered,
         _coalesce = coalesce;
 
   final Object? Function(T event)? _holdKey;
+  final int? _maxBuffered;
 
   /// Whether a burst of buffered events collapses into a single delivered one.
   final bool _coalesce;
@@ -42,6 +46,10 @@ class BufferedBroadcastStreamController<T> {
       _buffer.removeWhere((buffered) => _holdKey?.call(buffered) == key);
     }
     _buffer.add(event);
+    final max = _maxBuffered;
+    if (max != null && _buffer.length > max) {
+      _buffer.removeRange(0, _buffer.length - max);
+    }
   }
 
   /// Drops every buffered event that has a hold key.
