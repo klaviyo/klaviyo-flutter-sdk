@@ -1260,7 +1260,7 @@ await subscription.cancel();
 
 ### Tracking Clicks
 
-When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
 
 ```dart
 // The user tapped the message
@@ -1431,7 +1431,7 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 | `updateInboxMessageState(String messageId, InboxMessageState state)` | Put one message into a state; returns `false` if the device has no such message |
 | `updateInboxMessageStates(InboxMessageState state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
 | `updateInboxMessageStatesByIds(InboxMessageState state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
-| `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked App Inbox Message` event; returns whether it was queued |
+| `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked Inbox Message` event; returns whether it was queued |
 | `clearInbox()` | Remove every message for the current company; returns how many were removed |
 | `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 

@@ -993,7 +993,7 @@ class KlaviyoSDK {
   }
 
   /// Reports that the user tapped an inbox message, or one of its buttons, as
-  /// a `Clicked App Inbox Message` event for the current profile.
+  /// a `Clicked Inbox Message` event for the current profile.
   ///
   /// Call this when the user taps, separately from [updateInboxMessageState]: a
   /// click never marks a message read or archived, and a state change never
