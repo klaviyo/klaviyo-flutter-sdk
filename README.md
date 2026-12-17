@@ -196,7 +196,7 @@ import klaviyo_flutter_sdk
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        // Forward the "Open" event to the Klaviyo SDK
+        // Forward every response; only Klaviyo notifications reach onPushOpened
         KlaviyoFlutterSdkPlugin.shared.handleNotificationResponse(response)
 
         // ... Your custom logic (if any) ...
@@ -644,7 +644,7 @@ One tap emits one event. `webUrl` is set for a web URL push and for an `open_url
 
 #### Reading the Launch Tap
 
-To read the tap that launched the app at any time, for example from a router that subscribes after another listener has already taken the `onPushOpened` event, call `getInitialPushNotification()`. It is the equivalent of `firebase_messaging`'s `getInitialMessage()`. It returns the same `KlaviyoPushOpened` that `onPushOpened` emits for that tap, with `tap`, `button` and `webUrl` set the same way, or `null` if the app wasn't launched by a push tap:
+To read the tap that launched the app at any time, for example from a router that subscribes after another listener has already taken the `onPushOpened` event, call `getInitialPushNotification()`. It is the equivalent of `firebase_messaging`'s `getInitialMessage()`. It returns the same `KlaviyoPushOpened` that `onPushOpened` emits for that tap, with `tap`, `button` and `webUrl` set the same way, or `null` if the app wasn't launched by a Klaviyo push tap:
 
 ```dart
 Future<String> initialRoute() async {

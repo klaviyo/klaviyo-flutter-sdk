@@ -55,7 +55,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     // before Flutter has finished initializing the EventChannel.
     private var cachedToken: [String: Any]?
     private var cachedError: [String: Any]?
-    private var cachedOpenedNotification: [String: Any]?
+    private(set) var cachedOpenedNotification: [String: Any]?
     private var cachedSilentPush: [String: Any]?
 
     // Background push data state, used by KlaviyoFlutterSdkPlugin+BackgroundPushData.swift.
@@ -73,8 +73,8 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     // The `push_notification_opened` payload for the tap that launched the app,
     // recorded from the first notification response delivered before the app first
     // became active. Read by getInitialPushNotification; not cleared by onListen.
-    private var initialPushNotification: [String: Any]?
-    private var hasBecomeActive = false
+    private(set) var initialPushNotification: [String: Any]?
+    var hasBecomeActive = false
     private var launchResponseRecorded = false
     private var activationObserver: NSObjectProtocol?
 
@@ -737,25 +737,45 @@ extension KlaviyoFlutterSdkPlugin {
     }
 
     public func handleNotificationResponse(_ response: UNNotificationResponse) {
-        let userInfo = response.notification.request.content.userInfo
         defer {
             _ = KlaviyoSDK().handle(notificationResponse: response, withCompletionHandler: {})
         }
-        if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+        let userInfo = response.notification.request.content.userInfo
+        handleNotificationResponse(
+            userInfo: userInfo,
+            isKlaviyoNotification: response.isKlaviyoNotification,
+            isDismissal: response.actionIdentifier == UNNotificationDismissActionIdentifier,
+            pushAction: pushActionPayload(for: response, userInfo: userInfo)
+        )
+    }
+
+    /// Emits or caches `push_notification_opened` for a Klaviyo notification response, and records
+    /// it as the launch tap when it arrives before the app first becomes active. Responses to
+    /// non-Klaviyo notifications are ignored and leave any cached Klaviyo open in place.
+    /// `pushAction` is evaluated only for a Klaviyo tap.
+    func handleNotificationResponse(
+        userInfo: [AnyHashable: Any],
+        isKlaviyoNotification: Bool,
+        isDismissal: Bool,
+        pushAction: @autoclosure () -> [String: Any]?
+    ) {
+        guard isKlaviyoNotification else {
+            Logger.klaviyoFlutterSDK.info("Ignoring response to a non-Klaviyo notification")
+            return
+        }
+        if isDismissal {
             Logger.klaviyoFlutterSDK.info("Push notification dismissed")
             cachedOpenedNotification = nil
             return
         }
         Logger.klaviyoFlutterSDK.info("Push notification opened")
 
-        let pushAction = pushActionPayload(for: response, userInfo: userInfo)
-
         // 1. Prepare Payload, with the tapped button or web URL under `action`
         var eventPayload: [String: Any] = [
             "type": "push_notification_opened",
             "data": userInfo
         ]
-        if let pushAction {
+        if let pushAction = pushAction() {
             eventPayload["action"] = pushAction
         }
 
