@@ -44,7 +44,8 @@ import org.junit.Test
 import java.io.Serializable
 
 /**
- * Tests for the inbox-enabled bridge's change observer, compiled only when
+ * Tests for the inbox-enabled bridge (change observer, click tracking, message
+ * mapping and `types` handling), compiled only when
  * `klaviyoIncludeInbox=true` so this file exercises the real implementation
  * rather than the disabled stub.
  *
@@ -472,6 +473,19 @@ class InboxBridgeEnabledTest {
     }
 
     @Test
+    fun `fetchPage with a non-string type is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, null, listOf(5), done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
     fun `fetchUnreadCount passes types null and empty through`() {
         val seen = captureCountTypes()
 
@@ -553,6 +567,23 @@ class InboxBridgeEnabledTest {
                 InboxBridge.updateMessageStates(
                     "read",
                     mapOf("readFilter" to "all", "archiveFilter" to "all", "types" to listOf("x")),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk filter with a non-list types is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all", "types" to "push"),
                     done,
                 )
             }
