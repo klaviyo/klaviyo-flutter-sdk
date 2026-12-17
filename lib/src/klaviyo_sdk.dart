@@ -18,7 +18,7 @@ import 'models/klaviyo_push_token.dart';
 import 'models/profile_property.dart';
 import 'models/inbox_filter.dart';
 import 'models/inbox_filters.dart';
-import 'models/inbox_message_state.dart';
+import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
 import 'enums/klaviyo_log_level.dart';
 import 'services/background_push_data.dart';
@@ -987,7 +987,7 @@ class KlaviyoSDK {
   /// it. Throws [KlaviyoInboxException] when the native store fails.
   Future<bool> updateInboxMessageState(
     String messageId,
-    InboxMessageState state,
+    InboxMessageStateChange state,
   ) async {
     return _nativeWrapper.updateInboxMessageState(messageId, state);
   }
@@ -1056,13 +1056,13 @@ class KlaviyoSDK {
   /// ```dart
   /// // Archive everything.
   /// await klaviyo.updateInboxMessageStates(
-  ///   InboxMessageState.archived,
+  ///   InboxMessageStateChange.archived,
   ///   InboxFilter.allMessages,
   /// );
   ///
   /// // Mark everything visible in the inbox as read.
   /// await klaviyo.updateInboxMessageStates(
-  ///   InboxMessageState.read,
+  ///   InboxMessageStateChange.read,
   ///   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
   /// );
   /// ```
@@ -1072,7 +1072,7 @@ class KlaviyoSDK {
   /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
   /// store fails.
   Future<int> updateInboxMessageStates(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     InboxFilter filter,
   ) async {
     return _nativeWrapper.updateInboxMessageStates(state, filter);
@@ -1092,7 +1092,7 @@ class KlaviyoSDK {
   /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
   /// store fails.
   Future<int> updateInboxMessageStatesByIds(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     List<String> messageIds,
   ) async {
     return _nativeWrapper.updateInboxMessageStatesByIds(state, messageIds);

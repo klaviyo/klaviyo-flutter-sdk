@@ -90,7 +90,7 @@ void main() {
       replies['updateInboxMessageStates'] = () => 3;
 
       final changed = await KlaviyoSDK().updateInboxMessageStates(
-        InboxMessageState.archived,
+        InboxMessageStateChange.archived,
         InboxFilter.allMessages,
       );
 
@@ -110,7 +110,7 @@ void main() {
 
       expect(
         await KlaviyoSDK().updateInboxMessageStates(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           InboxFilter.where(InboxReadFilter.read, InboxArchiveFilter.active),
         ),
         0,
@@ -120,7 +120,7 @@ void main() {
     test('treats a null native result as zero', () async {
       expect(
         await KlaviyoSDK().updateInboxMessageStates(
-          InboxMessageState.unarchived,
+          InboxMessageStateChange.unarchived,
           InboxFilter.allMessages,
         ),
         0,
@@ -130,7 +130,7 @@ void main() {
     test('forwards every state as its wire value', () async {
       replies['updateInboxMessageStates'] = () => 1;
 
-      for (final state in InboxMessageState.values) {
+      for (final state in InboxMessageStateChange.values) {
         await KlaviyoSDK().updateInboxMessageStates(
           state,
           InboxFilter.allMessages,
@@ -149,7 +149,7 @@ void main() {
 
       await expectLater(
         KlaviyoSDK().updateInboxMessageStates(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           InboxFilter.allMessages,
         ),
         throwsA(
@@ -168,7 +168,7 @@ void main() {
       replies['updateInboxMessageStatesByIds'] = () => 2;
 
       final changed = await KlaviyoSDK().updateInboxMessageStatesByIds(
-        InboxMessageState.archived,
+        InboxMessageStateChange.archived,
         ['msg-1', 'msg-2', 'msg-3'],
       );
 
@@ -185,7 +185,7 @@ void main() {
 
       expect(
         await KlaviyoSDK().updateInboxMessageStatesByIds(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           const [],
         ),
         0,
@@ -199,7 +199,7 @@ void main() {
     test('treats a null native result as zero', () async {
       expect(
         await KlaviyoSDK().updateInboxMessageStatesByIds(
-          InboxMessageState.unread,
+          InboxMessageStateChange.unread,
           ['msg-1'],
         ),
         0,
@@ -209,7 +209,7 @@ void main() {
     test('forwards every state as its wire value', () async {
       replies['updateInboxMessageStatesByIds'] = () => 1;
 
-      for (final state in InboxMessageState.values) {
+      for (final state in InboxMessageStateChange.values) {
         await KlaviyoSDK().updateInboxMessageStatesByIds(state, ['msg-1']);
         final call = calls.lastWhere(
           (c) => c.method == 'updateInboxMessageStatesByIds',
@@ -225,7 +225,7 @@ void main() {
 
       await expectLater(
         KlaviyoSDK().updateInboxMessageStatesByIds(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           ['msg-1'],
         ),
         throwsA(

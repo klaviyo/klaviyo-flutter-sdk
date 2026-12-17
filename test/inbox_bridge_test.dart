@@ -42,13 +42,15 @@ void main() {
             'id': 'msg-1',
             'title': 'Hello',
             'defaultDestination': {'type': 'open_app'},
-            'customData': <String, String>{},
-            'actions': <dynamic>[],
             'sentAt': 1700000000000,
-            'receivedAt': 1700000005000,
-            'isRead': false,
-            'isArchived': false,
-            'source': 'captured',
+            'delivery': 'captured',
+            'state': {'isRead': false, 'isArchived': false},
+            'content': {
+              'type': 'push',
+              'actions': <dynamic>[],
+              'customData': <String, String>{},
+              'receivedAt': 1700000005000,
+            },
           },
         ],
         'nextCursor': nextCursor,
@@ -323,7 +325,7 @@ void main() {
 
       final existed = await KlaviyoSDK().updateInboxMessageState(
         'msg-1',
-        InboxMessageState.archived,
+        InboxMessageStateChange.archived,
       );
 
       final call = calls.lastWhere(
@@ -341,7 +343,7 @@ void main() {
       expect(
         await KlaviyoSDK().updateInboxMessageState(
           'gone',
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
         ),
         isFalse,
       );
@@ -350,7 +352,7 @@ void main() {
     test('sends every state as its wire value', () async {
       replies['updateInboxMessageState'] = () => true;
 
-      for (final state in InboxMessageState.values) {
+      for (final state in InboxMessageStateChange.values) {
         await KlaviyoSDK().updateInboxMessageState('msg-1', state);
         final call = calls.lastWhere(
           (c) => c.method == 'updateInboxMessageState',
@@ -365,7 +367,8 @@ void main() {
           );
 
       await expectLater(
-        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageState.read),
+        KlaviyoSDK()
+            .updateInboxMessageState('msg-1', InboxMessageStateChange.read),
         throwsA(
           isA<KlaviyoInboxException>().having(
             (e) => e.reason,
@@ -407,7 +410,8 @@ void main() {
     test('updateInboxMessageState reports unavailable', () async {
       unimplemented('updateInboxMessageState');
       await expectUnavailable(
-        KlaviyoSDK().updateInboxMessageState('msg-1', InboxMessageState.read),
+        KlaviyoSDK()
+            .updateInboxMessageState('msg-1', InboxMessageStateChange.read),
       );
     });
 
@@ -415,7 +419,7 @@ void main() {
       unimplemented('updateInboxMessageStates');
       await expectUnavailable(
         KlaviyoSDK().updateInboxMessageStates(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           InboxFilter.allMessages,
         ),
       );
@@ -430,7 +434,7 @@ void main() {
       unimplemented('updateInboxMessageStatesByIds');
       await expectUnavailable(
         KlaviyoSDK().updateInboxMessageStatesByIds(
-          InboxMessageState.read,
+          InboxMessageStateChange.read,
           ['msg-1'],
         ),
       );
