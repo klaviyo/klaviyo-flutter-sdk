@@ -555,6 +555,10 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
                     let page = try await KlaviyoSDK().mobileInbox.fetchPage(
@@ -562,7 +566,8 @@ extension KlaviyoFlutterSdkPlugin {
                             pageSize: pageSize,
                             cursor: cursor,
                             readFilter: readFilter,
-                            archiveFilter: archiveFilter
+                            archiveFilter: archiveFilter,
+                            types: types
                         )
                     )
                     result(Self.bridgeMap(for: page))
@@ -576,9 +581,14 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "fetchInboxUnreadCount":
             #if canImport(KlaviyoInbox)
+            let args = call.arguments as? [String: Any]
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.fetchUnreadCount())
+                    try await result(KlaviyoSDK().mobileInbox.fetchUnreadCount(types: types))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -610,7 +620,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
+                    try await result(KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -636,7 +646,7 @@ extension KlaviyoFlutterSdkPlugin {
             let properties = args["properties"] as? [String: Any] ?? [:]
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.trackMessageClick(
+                    try await result(KlaviyoSDK().mobileInbox.trackMessageClick(
                         messageID: messageId,
                         actionID: actionId,
                         properties: properties
@@ -680,12 +690,16 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
+            guard case let .success(types) = Self.inboxTypes(from: filter["types"]) else {
+                result(Self.invalidInboxTypesError(filter["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
                     // A message already in this state is not matched, so a repeat returns 0.
                     let changed = try await KlaviyoSDK().mobileInbox.setMessageState(
                         messageState,
-                        matching: InboxFilter.where(read: readFilter, archive: archiveFilter)
+                        matching: InboxFilter.where(read: readFilter, archive: archiveFilter, types: types)
                     )
                     result(changed)
                 } catch {
@@ -719,7 +733,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
+                    try await result(KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -730,9 +744,14 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "clearInbox":
             #if canImport(KlaviyoInbox)
+            let args = call.arguments as? [String: Any]
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.clearAll())
+                    try await result(KlaviyoSDK().mobileInbox.clearAll(types: types))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -1426,6 +1445,44 @@ extension KlaviyoFlutterSdkPlugin {
         case "all": return .all
         default: return nil
         }
+    }
+
+    /// A `types` argument that is not a list of known type names.
+    struct InvalidInboxTypes: Error {
+        let message: String
+    }
+
+    /// Maps the Dart wire `types` value onto the native set.
+    ///
+    /// An absent or null value is `nil`, meaning every type. An empty list is an
+    /// empty set, which matches nothing. A value that is not a list of known
+    /// type names fails.
+    static func inboxTypes(from wireValue: Any?) -> Result<Set<InboxMessageType>?, InvalidInboxTypes> {
+        if wireValue == nil || wireValue is NSNull {
+            return .success(nil)
+        }
+        guard let names = wireValue as? [Any] else {
+            return .failure(InvalidInboxTypes(message: "Inbox types must be a list of strings"))
+        }
+        var types: Set<InboxMessageType> = []
+        for name in names {
+            switch name as? String {
+            case "push": types.insert(.push)
+            case "unknown": types.insert(.unknown)
+            default:
+                return .failure(InvalidInboxTypes(message: "Unknown inbox message type: \(name)"))
+            }
+        }
+        return .success(types)
+    }
+
+    /// The error for a `types` argument that `inboxTypes(from:)` rejected.
+    static func invalidInboxTypesError(_ wireValue: Any?) -> FlutterError {
+        var message = "Inbox types must be a list of strings"
+        if case let .failure(failure) = inboxTypes(from: wireValue) {
+            message = failure.message
+        }
+        return FlutterError(code: "INVALID_ARGUMENTS", message: message, details: nil)
     }
 
     /// Maps the Dart wire value onto the native state change.
