@@ -30,10 +30,14 @@ internal object InboxBridge {
         cursor: String?,
         readFilter: String?,
         archiveFilter: String?,
+        types: List<*>? = null,
         onResult: (InboxBridgeResult<Map<String, Any?>>) -> Unit,
     ) = onResult(unavailable)
 
-    fun fetchUnreadCount(onResult: (InboxBridgeResult<Int>) -> Unit) = onResult(unavailable)
+    fun fetchUnreadCount(
+        types: List<*>? = null,
+        onResult: (InboxBridgeResult<Int>) -> Unit,
+    ) = onResult(unavailable)
 
     fun updateMessageState(
         messageId: String,
@@ -64,7 +68,10 @@ internal object InboxBridge {
     ) = onResult(unavailable)
 
     /** @see KlaviyoInbox.clearAll */
-    fun clearAll(onResult: (InboxBridgeResult<Int>) -> Unit) = onResult(unavailable)
+    fun clearAll(
+        types: List<*>? = null,
+        onResult: (InboxBridgeResult<Int>) -> Unit,
+    ) = onResult(unavailable)
 
     /**
      * No-op: without the inbox module there is no change signal to collect.

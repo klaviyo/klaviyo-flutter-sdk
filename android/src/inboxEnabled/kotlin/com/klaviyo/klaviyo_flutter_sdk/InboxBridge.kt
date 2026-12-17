@@ -4,11 +4,13 @@ import com.klaviyo.core.MissingKlaviyoModule
 import com.klaviyo.core.Registry
 import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxChangeListener
+import com.klaviyo.inbox.InboxContent
 import com.klaviyo.inbox.InboxCursor
 import com.klaviyo.inbox.InboxDestination
 import com.klaviyo.inbox.InboxException
 import com.klaviyo.inbox.InboxFilter
 import com.klaviyo.inbox.InboxMessage
+import com.klaviyo.inbox.InboxMessageType
 import com.klaviyo.inbox.InboxPage
 import com.klaviyo.inbox.InboxQuery
 import com.klaviyo.inbox.InboxReadFilter
@@ -41,6 +43,7 @@ internal object InboxBridge {
         cursor: String?,
         readFilter: String?,
         archiveFilter: String?,
+        types: List<*>? = null,
         onResult: (InboxBridgeResult<Map<String, Any?>>) -> Unit,
     ) {
         val query =
@@ -52,7 +55,11 @@ internal object InboxBridge {
                     cursor = cursor?.let(::InboxCursor),
                     readFilter = readFilter.toReadFilter(),
                     archiveFilter = archiveFilter.toArchiveFilter(),
+                    types = types.toMessageTypes(),
                 )
+            } catch (e: InvalidTypesException) {
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
+                return
             } catch (e: IllegalArgumentException) {
                 onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
                 return
@@ -62,11 +69,26 @@ internal object InboxBridge {
         }
     }
 
-    /** @see KlaviyoInbox.fetchUnreadCount */
-    fun fetchUnreadCount(onResult: (InboxBridgeResult<Int>) -> Unit) =
+    /**
+     * @see KlaviyoInbox.fetchUnreadCount
+     *
+     * A null [types] counts every type.
+     */
+    fun fetchUnreadCount(
+        types: List<*>? = null,
+        onResult: (InboxBridgeResult<Int>) -> Unit,
+    ) {
+        val messageTypes =
+            try {
+                types.toMessageTypes()
+            } catch (e: InvalidTypesException) {
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
+                return
+            }
         deliver(onResult, { it }) { done ->
-            KlaviyoInbox.fetchUnreadCount(done)
+            KlaviyoInbox.fetchUnreadCount(messageTypes, done)
         }
+    }
 
     /** @see KlaviyoInbox.updateMessageState */
     fun updateMessageState(
@@ -137,6 +159,9 @@ internal object InboxBridge {
         try {
             change = state.toStateChange()
             inboxFilter = filter.toInboxFilter()
+        } catch (e: InvalidTypesException) {
+            onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
+            return
         } catch (e: IllegalArgumentException) {
             onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
             return
@@ -169,11 +194,26 @@ internal object InboxBridge {
         }
     }
 
-    /** @see KlaviyoInbox.clearAll */
-    fun clearAll(onResult: (InboxBridgeResult<Int>) -> Unit) =
+    /**
+     * @see KlaviyoInbox.clearAll
+     *
+     * A null [types] clears every type.
+     */
+    fun clearAll(
+        types: List<*>? = null,
+        onResult: (InboxBridgeResult<Int>) -> Unit,
+    ) {
+        val messageTypes =
+            try {
+                types.toMessageTypes()
+            } catch (e: InvalidTypesException) {
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
+                return
+            }
         deliver(onResult, { it }) { done ->
-            KlaviyoInbox.clearAll(done)
+            KlaviyoInbox.clearAll(messageTypes, done)
         }
+    }
 
     /**
      * Collects the native inbox change signal while Dart is subscribed.
@@ -268,32 +308,80 @@ internal object InboxBridge {
             "nextCursor" to nextCursor?.token,
         )
 
+    /**
+     * The envelope plus typed `content`. `state` carries read and archived;
+     * dates are epoch milliseconds.
+     */
     private fun InboxMessage.toBridgeMap(): Map<String, Any?> =
         mapOf(
             "id" to id,
             "title" to title,
             "body" to body,
+            "thumbnailUrl" to thumbnailUrl,
             "defaultDestination" to defaultDestination.toBridgeMap(),
-            "mediaUrl" to mediaUrl,
-            "mediaType" to mediaType,
-            "customData" to customData,
-            "actions" to
-                actions.map { action ->
-                    mapOf(
-                        "id" to action.id,
-                        "label" to action.label,
-                        "destination" to action.destination.toBridgeMap(),
-                    )
-                },
             "sentAt" to sentAt,
-            "receivedAt" to receivedAt,
-            "collapseId" to collapseId,
-            // Android has no per-message app-icon badge, so this is always null.
-            "badge" to null,
-            "isRead" to isRead,
-            "isArchived" to isArchived,
-            "source" to source.rawValue,
+            "delivery" to delivery.rawValue,
+            "state" to
+                mapOf(
+                    "isRead" to state.isRead,
+                    "isArchived" to state.isArchived,
+                ),
+            "attribution" to attribution,
+            "content" to content.toBridgeMap(),
         )
+
+    /**
+     * A push becomes `type: "push"` with its payload; any other content keeps
+     * its raw type string and JSON text as `type: "unknown"`.
+     */
+    private fun InboxContent.toBridgeMap(): Map<String, Any?> =
+        when (this) {
+            is InboxContent.Push -> {
+                mapOf(
+                    "type" to InboxMessageType.PUSH.toWireValue(),
+                    "title" to content.title,
+                    "body" to content.body,
+                    "media" to
+                        content.media?.let { media ->
+                            mapOf("url" to media.url, "type" to media.type)
+                        },
+                    "actions" to
+                        content.actions.map { action ->
+                            mapOf(
+                                "id" to action.id,
+                                "label" to action.label,
+                                "destination" to action.destination.toBridgeMap(),
+                            )
+                        },
+                    "customData" to content.customData,
+                    "badge" to content.badge.toBridgeBadge(),
+                    "receivedAt" to content.receivedAt,
+                )
+            }
+
+            is InboxContent.Unknown -> {
+                mapOf(
+                    "type" to InboxMessageType.UNKNOWN.toWireValue(),
+                    "rawType" to rawType,
+                    "json" to json,
+                )
+            }
+        }
+
+    /**
+     * Android carries the push's notification count. It is sent in the
+     * `notificationCount` slot of the shared four-field badge shape, with the
+     * iOS-only fields null.
+     */
+    private fun Int?.toBridgeBadge(): Map<String, Any?>? =
+        this?.let {
+            mapOf(
+                "apsBadge" to null,
+                "config" to null,
+                "value" to null,
+                "notificationCount" to it,
+            )
+        }
 
     private fun InboxDestination.toBridgeMap(): Map<String, Any?> =
         mapOf(
@@ -346,6 +434,34 @@ internal object InboxBridge {
         return InboxFilter.where(
             (this["readFilter"] as? String).toReadFilter(),
             (this["archiveFilter"] as? String).toArchiveFilter(),
+            this["types"].toWireList().toMessageTypes(),
         )
     }
+
+    private fun Any?.toWireList(): List<*>? =
+        when (this) {
+            null -> null
+            is List<*> -> this
+            else -> throw InvalidTypesException("Inbox types must be a list of type names")
+        }
+
+    /** Thrown for a `types` value that is not a list of known type names. */
+    private class InvalidTypesException(
+        message: String,
+    ) : IllegalArgumentException(message)
+
+    /**
+     * Maps the wire `types` list onto the native set. Null stays null (every
+     * type) and an empty list stays an empty set (no type). A name is the
+     * lowercased [InboxMessageType] name, the same string the content map's
+     * `type` key carries.
+     */
+    private fun List<*>?.toMessageTypes(): Set<InboxMessageType>? =
+        this
+            ?.map { name ->
+                InboxMessageType.entries.firstOrNull { it.toWireValue() == name }
+                    ?: throw InvalidTypesException("Unknown inbox message type: $name")
+            }?.toSet()
+
+    private fun InboxMessageType.toWireValue(): String = name.lowercase()
 }

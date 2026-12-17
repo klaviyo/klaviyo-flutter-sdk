@@ -1035,20 +1035,23 @@ class KlaviyoFlutterSdkPlugin :
                 val cursor = call.argument<String>("cursor")
                 val readFilter = call.argument<String>("readFilter")
                 val archiveFilter = call.argument<String>("archiveFilter")
+                val types = call.argument<List<*>>("types")
                 deliverInboxResult(result) { done ->
                     InboxBridge.fetchPage(
                         pageSize = pageSize,
                         cursor = cursor,
                         readFilter = readFilter,
                         archiveFilter = archiveFilter,
+                        types = types,
                         onResult = done,
                     )
                 }
             }
 
             "fetchInboxUnreadCount" -> {
+                val types = call.argument<List<*>>("types")
                 deliverInboxResult(result) { done ->
-                    InboxBridge.fetchUnreadCount(done)
+                    InboxBridge.fetchUnreadCount(types, done)
                 }
             }
 
@@ -1118,8 +1121,9 @@ class KlaviyoFlutterSdkPlugin :
             }
 
             "clearInbox" -> {
+                val types = call.argument<List<*>>("types")
                 deliverInboxResult(result) { done ->
-                    InboxBridge.clearAll(done)
+                    InboxBridge.clearAll(types, done)
                 }
             }
 
