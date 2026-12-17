@@ -28,7 +28,7 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 ### Bug Fixes
 
-- **iOS: only Klaviyo notification taps reach `onPushOpened` and `getInitialPushNotification()`.** `handleNotificationResponse` used to report every tap it was given, so a tap on another provider's push or a local notification showed up as a Klaviyo open and could become the launch tap. It now ignores responses to non-Klaviyo notifications, as Android already does. It still passes every response to the native SDK, so keep forwarding every `didReceive` response.
+- **iOS: `onPushOpened` and `getInitialPushNotification()` now receive only Klaviyo notification taps, as on Android.** Before, taps on other providers' pushes and local notifications also reached them, so apps had to filter with `isKlaviyoNotification`. Klaviyo open tracking was not affected. Keep forwarding every `didReceive` response to the plugin.
 
 ### Platform Support
 

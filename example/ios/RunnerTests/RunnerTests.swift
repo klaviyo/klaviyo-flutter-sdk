@@ -122,6 +122,22 @@ class RunnerTests: XCTestCase {
         XCTAssertNil(plugin.initialPushNotification)
     }
 
+    func testNonKlaviyoTapAndDismissKeepCachedPushAction() {
+        let plugin = KlaviyoFlutterSdkPlugin()
+        plugin.hasBecomeActive = true
+        let action: [String: Any] = ["type": "open_url", "url": "https://example.com"]
+        plugin.handleNotificationResponse(
+            userInfo: klaviyoUserInfo, isKlaviyoNotification: true, isDismissal: false, pushAction: action
+        )
+        plugin.handleNotificationResponse(
+            userInfo: otherUserInfo, isKlaviyoNotification: false, isDismissal: false, pushAction: nil
+        )
+        plugin.handleNotificationResponse(
+            userInfo: otherUserInfo, isKlaviyoNotification: false, isDismissal: true, pushAction: nil
+        )
+        assertPayload(plugin.cachedOpenedNotification?["action"] as? [String: Any], action)
+    }
+
     func testKlaviyoDismissClearsCachedOpen() {
         let plugin = KlaviyoFlutterSdkPlugin()
         plugin.handleNotificationResponse(
