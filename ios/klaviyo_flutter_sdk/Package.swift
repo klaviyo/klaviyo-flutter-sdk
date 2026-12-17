@@ -13,7 +13,7 @@ let package = Package(
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         .package(
             url: "https://github.com/klaviyo/klaviyo-swift-sdk",
-            branch: "feat/mobile-inbox"
+            branch: "rel/5.8.0"
         )
     ],
     targets: [
