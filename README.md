@@ -1217,10 +1217,18 @@ if (page.nextCursor != null) {
 // Unread messages that are not archived.
 await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
 
+// Only push messages (the default, null, returns every type).
+await KlaviyoSDK().fetchInboxPage(types: {InboxMessageType.push});
+
 final unread = await KlaviyoSDK().fetchInboxUnreadCount();
+
+// Count only the types your inbox screen shows.
+final unreadPushes = await KlaviyoSDK().fetchInboxUnreadCount(
+  types: {InboxMessageType.push},
+);
 ```
 
-A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
+`fetchInboxPage`, `fetchInboxUnreadCount`, `clearInbox` and `InboxFilter` take an optional `types` set. `null` means every type, including `InboxMessageType.unknown`, and an empty set matches nothing. A cursor is only valid with the filters and `types` it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
 
 A message has an envelope and typed `content`. Switch on `content` to reach a push's `actions` and `customData`:
 
@@ -1252,11 +1260,15 @@ await KlaviyoSDK().updateInboxMessageStatesByIds(
 // Mark every unread message as read
 await KlaviyoSDK().updateInboxMessageStates(
   InboxMessageStateChange.read,
-  InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+  InboxFilter.where(
+    InboxReadFilter.unread,
+    InboxArchiveFilter.active,
+    types: {InboxMessageType.push},
+  ),
 );
 ```
 
-`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. Pass `types` to remove only those types. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
 
 ### Observing Changes
 
@@ -1439,13 +1451,13 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 
 | Method | Description |
 |--------|-------------|
-| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter})` | One page of messages, newest first; archived messages are hidden by default |
-| `fetchInboxUnreadCount()` | Count of messages that are unread and not archived |
+| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter, Set<InboxMessageType>? types})` | One page of messages, newest first; archived messages are hidden by default |
+| `fetchInboxUnreadCount({Set<InboxMessageType>? types})` | Count of messages that are unread and not archived |
 | `updateInboxMessageState(String messageId, InboxMessageStateChange state)` | Put one message into a state; returns `false` if the device has no such message |
-| `updateInboxMessageStates(InboxMessageStateChange state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
+| `updateInboxMessageStates(InboxMessageStateChange state, InboxFilter filter)` | Put every message matching a filter (read state, archived state, and optionally types) into a state; returns how many changed |
 | `updateInboxMessageStatesByIds(InboxMessageStateChange state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
 | `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked App Inbox Message` event; returns whether it was queued |
-| `clearInbox()` | Remove every message for the current company; returns how many were removed |
+| `clearInbox({Set<InboxMessageType>? types})` | Remove every message for the current company; returns how many were removed |
 | `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 
 #### Deep Linking

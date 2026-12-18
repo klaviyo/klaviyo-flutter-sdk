@@ -70,6 +70,56 @@ void main() {
       expect(map, {'readFilter': 'read', 'archiveFilter': 'archived'});
     });
 
+    test('serializes types as lowercase names, and omits null types', () {
+      expect(
+        InboxFilter.where(
+          InboxReadFilter.all,
+          InboxArchiveFilter.all,
+          types: {InboxMessageType.push, InboxMessageType.unknown},
+        ).toMap(),
+        {
+          'readFilter': 'all',
+          'archiveFilter': 'all',
+          'types': ['push', 'unknown'],
+        },
+      );
+      expect(
+        InboxFilter.where(
+          InboxReadFilter.all,
+          InboxArchiveFilter.all,
+          types: <InboxMessageType>{},
+        ).toMap()['types'],
+        isEmpty,
+      );
+      expect(InboxFilter.allMessages.toMap().containsKey('types'), isFalse);
+    });
+
+    test('filters differing only by types are not equal', () {
+      final push = InboxFilter.where(
+        InboxReadFilter.all,
+        InboxArchiveFilter.all,
+        types: {InboxMessageType.push},
+      );
+
+      expect(push, isNot(InboxFilter.allMessages));
+      expect(
+        push,
+        InboxFilter.where(
+          InboxReadFilter.all,
+          InboxArchiveFilter.all,
+          types: {InboxMessageType.push},
+        ),
+      );
+      expect(
+        push.hashCode,
+        InboxFilter.where(
+          InboxReadFilter.all,
+          InboxArchiveFilter.all,
+          types: {InboxMessageType.push},
+        ).hashCode,
+      );
+    });
+
     test('equal filters compare and hash equal', () {
       final first = InboxFilter.where(
         InboxReadFilter.read,
@@ -103,6 +153,28 @@ void main() {
         'archiveFilter': 'all',
       });
       expect(changed, 3);
+    });
+
+    test('sends the filter types as lowercase names', () async {
+      replies['updateInboxMessageStates'] = () => 1;
+
+      await KlaviyoSDK().updateInboxMessageStates(
+        InboxMessageStateChange.read,
+        InboxFilter.where(
+          InboxReadFilter.unread,
+          InboxArchiveFilter.active,
+          types: {InboxMessageType.push},
+        ),
+      );
+
+      final call = calls.lastWhere(
+        (c) => c.method == 'updateInboxMessageStates',
+      );
+      expect(call.arguments['filter'], {
+        'readFilter': 'unread',
+        'archiveFilter': 'active',
+        'types': ['push'],
+      });
     });
 
     test('returns zero when nothing matched', () async {
@@ -263,6 +335,28 @@ void main() {
 
       final call = calls.lastWhere((c) => c.method == 'clearInbox');
       expect(call.arguments, isNull);
+    });
+
+    test('sends types as lowercase names, including an empty set', () async {
+      replies['clearInbox'] = () => 1;
+
+      await KlaviyoSDK().clearInbox(types: {InboxMessageType.push});
+      var call = calls.lastWhere((c) => c.method == 'clearInbox');
+      expect(call.arguments, {
+        'types': ['push'],
+      });
+
+      await KlaviyoSDK().clearInbox(
+        types: {InboxMessageType.push, InboxMessageType.unknown},
+      );
+      call = calls.lastWhere((c) => c.method == 'clearInbox');
+      expect(call.arguments, {
+        'types': ['push', 'unknown'],
+      });
+
+      await KlaviyoSDK().clearInbox(types: <InboxMessageType>{});
+      call = calls.lastWhere((c) => c.method == 'clearInbox');
+      expect(call.arguments, {'types': <String>[]});
     });
 
     test('maps INBOX_UNAVAILABLE to the unavailable reason', () async {

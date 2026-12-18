@@ -12,7 +12,11 @@ enum InboxMessageType {
 
   /// A type this version of the SDK has no case for. The message's
   /// [UnknownContent] keeps the raw type string and its JSON.
-  unknown,
+  unknown;
+
+  /// The value the native bridge expects for this type: the lowercase name,
+  /// which is also the `type` a message's content map carries.
+  String get wireValue => name;
 }
 
 /// What an inbox message carries beyond its envelope.

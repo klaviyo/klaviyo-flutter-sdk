@@ -4,6 +4,7 @@ import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
+import '../models/inbox_content.dart';
 import '../models/inbox_filter.dart';
 import '../models/inbox_filters.dart';
 import '../models/inbox_message_state_change.dart';
@@ -544,7 +545,10 @@ class KlaviyoNativeWrapper {
   ///
   /// [readFilter] and [archiveFilter] narrow which messages the page holds.
   /// They are forwarded verbatim; the native SDKs own their defaults and the
-  /// validation that a cursor's filters match the query's.
+  /// validation that a cursor's filters and [types] match the query's.
+  ///
+  /// [types] limits the page to those message types. Null, which is omitted
+  /// from the call, means every type; an empty set matches nothing.
   ///
   /// Throws [KlaviyoInboxException] on a native inbox failure.
   Future<InboxPage> fetchInboxPage({
@@ -552,6 +556,7 @@ class KlaviyoNativeWrapper {
     String? cursor,
     required InboxReadFilter readFilter,
     required InboxArchiveFilter archiveFilter,
+    Set<InboxMessageType>? types,
   }) async {
     try {
       final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -561,6 +566,8 @@ class KlaviyoNativeWrapper {
           'cursor': cursor,
           'readFilter': readFilter.wireValue,
           'archiveFilter': archiveFilter.wireValue,
+          if (types != null)
+            'types': types.map((type) => type.wireValue).toList(),
         },
       );
       if (result == null) {
@@ -577,10 +584,14 @@ class KlaviyoNativeWrapper {
     }
   }
 
-  /// Count the current company's messages that are unread and not archived.
-  Future<int> fetchInboxUnreadCount() async {
+  /// Count the current company's messages that are unread and not archived,
+  /// limited to [types] when given. Null counts every type.
+  Future<int> fetchInboxUnreadCount({Set<InboxMessageType>? types}) async {
     try {
-      final result = await _channel.invokeMethod<int>('fetchInboxUnreadCount');
+      final result = await _channel.invokeMethod<int>(
+        'fetchInboxUnreadCount',
+        _typesArguments(types),
+      );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
@@ -698,10 +709,14 @@ class KlaviyoNativeWrapper {
   }
 
   /// Remove every message this device has for the current company, returning
-  /// how many were removed.
-  Future<int> clearInbox() async {
+  /// how many were removed. Only messages of [types] are removed when given;
+  /// null removes every type.
+  Future<int> clearInbox({Set<InboxMessageType>? types}) async {
     try {
-      final result = await _channel.invokeMethod<int>('clearInbox');
+      final result = await _channel.invokeMethod<int>(
+        'clearInbox',
+        _typesArguments(types),
+      );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
       throw _inboxException(e, stackTrace);
@@ -709,6 +724,13 @@ class KlaviyoNativeWrapper {
       throw _inboxUnavailable(e, stackTrace);
     }
   }
+
+  /// The arguments of a call whose only argument is [types]: null when [types]
+  /// is null, which means every type.
+  Map<String, Object?>? _typesArguments(Set<InboxMessageType>? types) =>
+      types == null
+          ? null
+          : {'types': types.map((type) => type.wireValue).toList()};
 
   /// Maps a native inbox failure to a typed [KlaviyoInboxException].
   /// A native plugin that does not implement an inbox method answers with

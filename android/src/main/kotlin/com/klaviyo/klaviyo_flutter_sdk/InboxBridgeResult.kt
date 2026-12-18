@@ -42,4 +42,5 @@ internal object InboxErrorCodes {
     const val UNAVAILABLE = "INBOX_UNAVAILABLE"
     const val STORAGE_FAILURE = "INBOX_STORAGE_FAILURE"
     const val INVALID_CURSOR = "INBOX_INVALID_CURSOR"
+    const val INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
 }
