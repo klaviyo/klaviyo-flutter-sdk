@@ -13,7 +13,7 @@ let package = Package(
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         .package(
             url: "https://github.com/klaviyo/klaviyo-swift-sdk",
-            exact: "5.7.0"
+            exact: "5.8.0"
         )
     ],
     targets: [
@@ -23,7 +23,8 @@ let package = Package(
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
                 .product(name: "KlaviyoSwift", package: "klaviyo-swift-sdk"),
                 .product(name: "KlaviyoForms", package: "klaviyo-swift-sdk"),
-                .product(name: "KlaviyoLocation", package: "klaviyo-swift-sdk")
+                .product(name: "KlaviyoLocation", package: "klaviyo-swift-sdk"),
+                .product(name: "KlaviyoInbox", package: "klaviyo-swift-sdk")
             ],
             resources: [
                 .process("klaviyo-sdk-configuration.plist")

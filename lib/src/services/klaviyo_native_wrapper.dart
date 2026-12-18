@@ -4,6 +4,11 @@ import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
+import '../models/inbox_content.dart';
+import '../models/inbox_filter.dart';
+import '../models/inbox_filters.dart';
+import '../models/inbox_message_state_change.dart';
+import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
 import '../utils/channel_value_sanitizer.dart';
@@ -61,6 +66,12 @@ class KlaviyoNativeWrapper {
     maxBuffered: _maxBufferedPushEvents,
   );
 
+  // Invalidation is a payload-free "the inbox may have changed" signal, so a
+  // burst of native changes collapses into one re-read on the Dart side.
+  final _inboxChangedController = BufferedBroadcastStreamController<void>(
+    coalesce: true,
+  );
+
   // Getters for streams
 
   /// Push token, token error, silent push and push opened events.
@@ -94,6 +105,14 @@ class KlaviyoNativeWrapper {
   /// subscribers don't receive it.
   Stream<Map<String, dynamic>> get onPushActionEvent =>
       _pushActionController.stream;
+
+  /// Stream of payload-free inbox invalidation signals.
+  ///
+  /// The native SDKs post one when a push was captured, a message's state
+  /// changed, or messages were cleared. It carries no data: re-fetch whatever
+  /// is on screen. This is best-effort, not durable delivery — see
+  /// [KlaviyoSDK.inboxChanged] for what a consumer must also do.
+  Stream<void> get onInboxChanged => _inboxChangedController.stream;
 
   /// Raw `push_token_received` and `push_token_error` events backing
   /// [KlaviyoSDK.onPushToken]. Events that arrive before any listener
@@ -513,6 +532,236 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  // ============================================================================
+  // Mobile Inbox
+  // ============================================================================
+
+  /// Fetch one page of inbox messages, newest first.
+  ///
+  /// [pageSize] is clamped by the native SDKs to 1..100 (default 20); this
+  /// layer forwards it unclamped so the clamp lives in one place. [cursor] is
+  /// an opaque token from a previous [InboxPage.nextCursor] and is never parsed
+  /// here.
+  ///
+  /// [readFilter] and [archiveFilter] narrow which messages the page holds.
+  /// They are forwarded verbatim; the native SDKs own their defaults and the
+  /// validation that a cursor's filters and [types] match the query's.
+  ///
+  /// [types] limits the page to those message types. Null, which is omitted
+  /// from the call, means every type; an empty set matches nothing.
+  ///
+  /// Throws [KlaviyoInboxException] on a native inbox failure.
+  Future<InboxPage> fetchInboxPage({
+    required int pageSize,
+    String? cursor,
+    required InboxReadFilter readFilter,
+    required InboxArchiveFilter archiveFilter,
+    Set<InboxMessageType>? types,
+  }) async {
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'fetchInboxPage',
+        {
+          'pageSize': pageSize,
+          'cursor': cursor,
+          'readFilter': readFilter.wireValue,
+          'archiveFilter': archiveFilter.wireValue,
+          if (types != null)
+            'types': types.map((type) => type.wireValue).toList(),
+        },
+      );
+      if (result == null) {
+        throw const KlaviyoInboxException(
+          'Native layer returned no inbox page',
+          reason: KlaviyoInboxErrorReason.storageFailure,
+        );
+      }
+      return InboxPage.fromMap(Map<String, dynamic>.from(result));
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Count the current company's messages that are unread and not archived,
+  /// limited to [types] when given. Null counts every type.
+  Future<int> fetchInboxUnreadCount({Set<InboxMessageType>? types}) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'fetchInboxUnreadCount',
+        _typesArguments(types),
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Apply [state] to the message identified by [messageId].
+  ///
+  /// Returns whether this device has that message, whether or not the change
+  /// altered it. Applying a state a message already reflects is idempotent.
+  Future<bool> updateInboxMessageState(
+    String messageId,
+    InboxMessageStateChange state,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'updateInboxMessageState',
+        {'messageId': messageId, 'state': state.wireValue},
+      );
+      return result ?? false;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Report a click on the message [messageId], or on its button [actionId].
+  ///
+  /// Returns whether the click was queued, which it is not when this device has
+  /// no such message or button. A click never changes the message's state.
+  Future<bool> trackInboxMessageClick(
+    String messageId, {
+    String? actionId,
+    Map<String, Object>? properties,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(
+        messageId,
+        'messageId',
+        'must be a non-empty string',
+      );
+    }
+    if (actionId != null && actionId.trim().isEmpty) {
+      throw ArgumentError.value(
+        actionId,
+        'actionId',
+        'must be a non-empty string when provided',
+      );
+    }
+    try {
+      final result = await _channel.invokeMethod<bool>(
+        'trackInboxMessageClick',
+        {
+          'messageId': messageId,
+          if (actionId != null) 'actionId': actionId,
+          if (properties != null)
+            'properties': sanitizeChannelProperties(
+              properties,
+              source: 'trackInboxMessageClick',
+            ),
+        },
+      );
+      return result ?? false;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Put every message that matches [filter] into [state], returning how many
+  /// changed.
+  ///
+  /// The bulk form of [updateInboxMessageState]. Native applies it to the
+  /// current company's messages in one change.
+  Future<int> updateInboxMessageStates(
+    InboxMessageStateChange state,
+    InboxFilter filter,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'updateInboxMessageStates',
+        {'state': state.wireValue, 'filter': filter.toMap()},
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Put the messages with [messageIds] into [state], returning how many
+  /// changed.
+  ///
+  /// Native ignores IDs it has no message for and counts a repeated ID once.
+  Future<int> updateInboxMessageStatesByIds(
+    InboxMessageStateChange state,
+    List<String> messageIds,
+  ) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'updateInboxMessageStatesByIds',
+        {'state': state.wireValue, 'messageIds': messageIds},
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// Remove every message this device has for the current company, returning
+  /// how many were removed. Only messages of [types] are removed when given;
+  /// null removes every type.
+  Future<int> clearInbox({Set<InboxMessageType>? types}) async {
+    try {
+      final result = await _channel.invokeMethod<int>(
+        'clearInbox',
+        _typesArguments(types),
+      );
+      return result ?? 0;
+    } on PlatformException catch (e, stackTrace) {
+      throw _inboxException(e, stackTrace);
+    } on MissingPluginException catch (e, stackTrace) {
+      throw _inboxUnavailable(e, stackTrace);
+    }
+  }
+
+  /// The arguments of a call whose only argument is [types]: null when [types]
+  /// is null, which means every type.
+  Map<String, Object?>? _typesArguments(Set<InboxMessageType>? types) =>
+      types == null
+          ? null
+          : {'types': types.map((type) => type.wireValue).toList()};
+
+  /// Maps a native inbox failure to a typed [KlaviyoInboxException].
+  /// A native plugin that does not implement an inbox method answers with
+  /// `notImplemented`, which Flutter raises as [MissingPluginException] rather
+  /// than a [PlatformException]. Report it as the documented unavailable state.
+  KlaviyoInboxException _inboxUnavailable(
+    MissingPluginException error,
+    StackTrace stackTrace,
+  ) {
+    return _inboxException(
+      PlatformException(code: 'INBOX_UNAVAILABLE', message: error.message),
+      stackTrace,
+    );
+  }
+
+  KlaviyoInboxException _inboxException(
+    PlatformException error,
+    StackTrace stackTrace,
+  ) {
+    final exception = KlaviyoInboxException.fromPlatformError(
+      code: error.code,
+      message: error.message,
+      originalError: error,
+      stackTrace: stackTrace,
+    );
+    _logger.warning(
+      'Mobile Inbox call failed: ${exception.reason.name} (${error.code})',
+    );
+    return exception;
+  }
+
   /// Reset profile using native SDK
   Future<void> resetProfile() async {
     _ensureInitialized();
@@ -639,6 +888,12 @@ class KlaviyoNativeWrapper {
           // keep the full payload out of INFO logs.
           _logger.info('Native push action event: $eventType');
           _pushActionController.add(eventData);
+          break;
+        case 'inbox_changed':
+          // Payload-free invalidation: never log the map, there is nothing in
+          // it to log and consumers only need the fact that it arrived.
+          _logger.fine('Native inbox invalidation event received');
+          _inboxChangedController.add(null);
           break;
         default:
           // Handle unknown event types

@@ -16,6 +16,11 @@ import 'models/klaviyo_push_data.dart';
 import 'models/klaviyo_push_opened.dart';
 import 'models/klaviyo_push_token.dart';
 import 'models/profile_property.dart';
+import 'models/inbox_content.dart';
+import 'models/inbox_filter.dart';
+import 'models/inbox_filters.dart';
+import 'models/inbox_message_state_change.dart';
+import 'models/inbox_page.dart';
 import 'enums/klaviyo_log_level.dart';
 import 'services/background_push_data.dart';
 import 'services/klaviyo_native_wrapper.dart';
@@ -628,6 +633,9 @@ class KlaviyoSDK {
 
   /// Reset the current profile (useful for logout)
   /// Profile state is managed by the native SDK
+  ///
+  /// **The native SDKs also clear the entire Mobile Inbox**, for every
+  /// company, so one profile's messages are never shown to the next.
   Future<void> resetProfile() async {
     _ensureInitialized();
 
@@ -899,6 +907,229 @@ class KlaviyoSDK {
           return [];
         }
       });
+
+  // ============================================================================
+  // Mobile Inbox
+  // ============================================================================
+
+  /// One page of the Mobile Inbox, newest first.
+  ///
+  /// Pages are per-company: reads cover the company this session was
+  /// initialized with, and a page is empty before [initialize].
+  ///
+  /// [pageSize] is clamped by the native SDKs to 1 through 100; the default is
+  /// 20. Pass a previous page's [InboxPage.nextCursor] as [cursor] to continue.
+  /// The cursor is opaque — pass it back, never parse or build one.
+  ///
+  /// [readFilter] and [archiveFilter] choose which messages the page holds.
+  /// They are independent: each narrows the page on its own axis, so
+  /// `readFilter: InboxReadFilter.unread` alone means "unread and not
+  /// archived". **Archived messages are hidden by default** — [archiveFilter]
+  /// defaults to [InboxArchiveFilter.active], so an archive view must ask for
+  /// [InboxArchiveFilter.archived] or [InboxArchiveFilter.all].
+  ///
+  /// [types] limits the page to those message types. Null, the default, returns
+  /// every type, including [InboxMessageType.unknown]; an empty set returns
+  /// nothing.
+  ///
+  /// A cursor is only valid with the filters and [types] it was issued under.
+  /// Reusing one with different filters or types surfaces as
+  /// [KlaviyoInboxErrorReason.invalidCursor]; restart paging from the first
+  /// page when that happens.
+  ///
+  /// Throws [KlaviyoInboxException] when the native inbox fails. When
+  /// [KlaviyoInboxErrorReason.invalidCursor] is reported, the cursor did not
+  /// come from this inbox (or these filters): restart paging from the first
+  /// page.
+  ///
+  /// Example:
+  /// ```dart
+  /// // Unread messages that are not archived (the default archive filter).
+  /// var page = await klaviyo.fetchInboxPage(
+  ///   readFilter: InboxReadFilter.unread,
+  /// );
+  /// while (page.nextCursor != null) {
+  ///   page = await klaviyo.fetchInboxPage(
+  ///     readFilter: InboxReadFilter.unread,
+  ///     cursor: page.nextCursor,
+  ///   );
+  /// }
+  ///
+  /// // The archive: archived messages only, read or unread.
+  /// final archived = await klaviyo.fetchInboxPage(
+  ///   archiveFilter: InboxArchiveFilter.archived,
+  /// );
+  /// ```
+  Future<InboxPage> fetchInboxPage({
+    int pageSize = 20,
+    String? cursor,
+    InboxReadFilter readFilter = InboxReadFilter.all,
+    InboxArchiveFilter archiveFilter = InboxArchiveFilter.active,
+    Set<InboxMessageType>? types,
+  }) async {
+    return _nativeWrapper.fetchInboxPage(
+      pageSize: pageSize,
+      cursor: cursor,
+      readFilter: readFilter,
+      archiveFilter: archiveFilter,
+      types: types,
+    );
+  }
+
+  /// The number of the current company's messages that are unread and not
+  /// archived.
+  ///
+  /// Zero when nothing has been captured yet. This is the inbox's own count,
+  /// which is independent of the app-icon badge an individual push carried.
+  ///
+  /// [types] counts only those message types. Null, the default, counts every
+  /// type, including [InboxMessageType.unknown]; pass the types your app shows
+  /// so a badge matches the list. An empty set counts nothing.
+  Future<int> fetchInboxUnreadCount({Set<InboxMessageType>? types}) async {
+    return _nativeWrapper.fetchInboxUnreadCount(types: types);
+  }
+
+  /// Puts a message into [state].
+  ///
+  /// Read and archived are independent, so archiving leaves a message read or
+  /// unread. Applying a state a message already reflects does nothing.
+  ///
+  /// Returns whether this device has [messageId], whether or not the change
+  /// altered it — false when it does not, for example because retention removed
+  /// it. Throws [KlaviyoInboxException] when the native store fails.
+  Future<bool> updateInboxMessageState(
+    String messageId,
+    InboxMessageStateChange state,
+  ) async {
+    return _nativeWrapper.updateInboxMessageState(messageId, state);
+  }
+
+  /// Reports that the user tapped an inbox message, or one of its buttons, as
+  /// a `Clicked App Inbox Message` event for the current profile.
+  ///
+  /// Call this when the user taps, separately from [updateInboxMessageState]: a
+  /// click never marks a message read or archived, and a state change never
+  /// records a click. The SDK does not open the destination, so navigation
+  /// stays with your app.
+  ///
+  /// The click is queued and sent with the rest of the SDK's analytics, so it is
+  /// kept while offline and retried. It is recorded from the message stored on
+  /// this device, so nothing is recorded once the message is gone.
+  ///
+  /// [actionId] is the tapped button's `InboxAction.id`; omit it for a tap on
+  /// the message itself. [properties] are extra values recorded on the event,
+  /// such as which UI element the user tapped. A key that matches one of the
+  /// SDK's own properties, such as `Action Type`, is dropped, so the SDK's value
+  /// is always the one recorded.
+  ///
+  /// Returns true when the click was queued, and false when this device has no
+  /// message with [messageId] or the message has no button [actionId], which
+  /// includes before [initialize]. Throws [KlaviyoInboxException] when the
+  /// native store fails, and [ArgumentError] when [messageId] or [actionId] is
+  /// empty.
+  Future<bool> trackInboxMessageClick(
+    String messageId, {
+    String? actionId,
+    Map<String, Object>? properties,
+  }) async {
+    return _nativeWrapper.trackInboxMessageClick(
+      messageId,
+      actionId: actionId,
+      properties: properties,
+    );
+  }
+
+  /// Fires when the inbox may have changed: a push was captured, a message's
+  /// state changed, or messages were cleared.
+  ///
+  /// The event carries no payload — re-fetch whatever you are showing.
+  ///
+  /// **This is a best-effort invalidation, not durable delivery.** A change that
+  /// happened while the app was suspended, or before this listener attached, is
+  /// never replayed. A consumer must therefore *also* fetch on startup, on
+  /// resume (e.g. `AppLifecycleState.resumed`), and immediately after
+  /// subscribing. Treat this stream as a hint that shortens the wait, never as
+  /// the source of truth.
+  Stream<void> get inboxChanged => _nativeWrapper.onInboxChanged;
+
+  /// Puts every message that matches [filter] into [state], returning how many
+  /// changed.
+  ///
+  /// The bulk form of [updateInboxMessageState], applied to the current
+  /// company's messages in one change, so [inboxChanged] listeners fire once.
+  ///
+  /// A message already in [state] is never matched, so it is not counted and
+  /// not changed, and repeating the call returns 0. That means a filter that
+  /// allows only such messages changes nothing: `read` with
+  /// `InboxFilter.where(InboxReadFilter.read, ...)`, `unread` with the `unread`
+  /// filter, `archived` with the `archived` archive filter, or `unarchived`
+  /// with `active`. To unarchive, ask for archived messages.
+  ///
+  /// ```dart
+  /// // Archive everything.
+  /// await klaviyo.updateInboxMessageStates(
+  ///   InboxMessageStateChange.archived,
+  ///   InboxFilter.allMessages,
+  /// );
+  ///
+  /// // Mark everything visible in the inbox as read.
+  /// await klaviyo.updateInboxMessageStates(
+  ///   InboxMessageStateChange.read,
+  ///   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+  /// );
+  /// ```
+  ///
+  /// [filter] is required: there is no default, so a bulk change never has to
+  /// guess which messages were meant. Its [InboxFilter.types] narrows the
+  /// change to those message types; null matches every type. The state is local to this device, like
+  /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
+  /// store fails.
+  Future<int> updateInboxMessageStates(
+    InboxMessageStateChange state,
+    InboxFilter filter,
+  ) async {
+    return _nativeWrapper.updateInboxMessageStates(state, filter);
+  }
+
+  /// Puts the messages with [messageIds] into [state], returning how many
+  /// changed.
+  ///
+  /// For an explicit selection, for example archiving the messages a user
+  /// picked. IDs this device has no message for, including another company's,
+  /// are ignored and not counted, and a repeated ID counts once. A message
+  /// already in [state] is not changed or counted, so repeating the call
+  /// returns 0. An empty list returns 0 and emits no change.
+  ///
+  /// [inboxChanged] listeners fire once per call, and not at all when nothing
+  /// changed. The state is local to this device, like
+  /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
+  /// store fails.
+  Future<int> updateInboxMessageStatesByIds(
+    InboxMessageStateChange state,
+    List<String> messageIds,
+  ) async {
+    return _nativeWrapper.updateInboxMessageStatesByIds(state, messageIds);
+  }
+
+  /// Remove every message this device has for the current company, returning
+  /// how many were removed.
+  ///
+  /// This is a local delete, not a server-side unsubscribe or a suppression:
+  /// the messages are gone from this device's store only, and messages for
+  /// other companies on the device are left alone.
+  ///
+  /// It does not replace the clear on a profile reset: [resetProfile]
+  /// already clears the inbox in full on both platforms, for every company, so
+  /// one profile's messages are never shown to the next.
+  ///
+  /// [types] removes only messages of those types and leaves the rest. Null,
+  /// the default, removes every type; an empty set removes nothing.
+  ///
+  /// [inboxChanged] listeners fire once, and not at all when there was nothing
+  /// to remove. Throws [KlaviyoInboxException] when the native store fails.
+  Future<int> clearInbox({Set<InboxMessageType>? types}) async {
+    return _nativeWrapper.clearInbox(types: types);
+  }
 
   /// Private methods
   void _ensureInitialized() {
