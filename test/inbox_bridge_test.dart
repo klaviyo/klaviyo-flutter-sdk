@@ -42,13 +42,15 @@ void main() {
             'id': 'msg-1',
             'title': 'Hello',
             'defaultDestination': {'type': 'open_app'},
-            'customData': <String, String>{},
-            'actions': <dynamic>[],
             'sentAt': 1700000000000,
-            'receivedAt': 1700000005000,
-            'isRead': false,
-            'isArchived': false,
-            'source': 'captured',
+            'delivery': 'captured',
+            'state': {'isRead': false, 'isArchived': false},
+            'content': {
+              'type': 'push',
+              'actions': <dynamic>[],
+              'customData': <String, String>{},
+              'receivedAt': 1700000005000,
+            },
           },
         ],
         'nextCursor': nextCursor,
@@ -99,6 +101,27 @@ void main() {
       // Archived messages are hidden by default.
       expect(call.arguments['readFilter'], 'all');
       expect(call.arguments['archiveFilter'], 'active');
+      expect((call.arguments as Map).containsKey('types'), isFalse);
+    });
+
+    test('sends types as lowercase names, and an empty set as an empty list',
+        () async {
+      replies['fetchInboxPage'] = () => pageMap();
+
+      await KlaviyoSDK().fetchInboxPage(types: {InboxMessageType.push});
+      var call = calls.lastWhere((c) => c.method == 'fetchInboxPage');
+      expect(call.arguments['types'], ['push']);
+
+      await KlaviyoSDK().fetchInboxPage(
+        types: {InboxMessageType.push, InboxMessageType.unknown},
+      );
+      call = calls.lastWhere((c) => c.method == 'fetchInboxPage');
+      expect(call.arguments['types'], ['push', 'unknown']);
+
+      await KlaviyoSDK().fetchInboxPage(types: <InboxMessageType>{});
+      call = calls.lastWhere((c) => c.method == 'fetchInboxPage');
+      expect(call.arguments['types'], isEmpty);
+      expect((call.arguments as Map).containsKey('types'), isTrue);
     });
 
     test('forwards both filters to native', () async {
@@ -224,6 +247,41 @@ void main() {
 
     test('treats a null native result as zero', () async {
       expect(await KlaviyoSDK().fetchInboxUnreadCount(), 0);
+    });
+
+    test('sends no arguments when types is null', () async {
+      replies['fetchInboxUnreadCount'] = () => 1;
+
+      await KlaviyoSDK().fetchInboxUnreadCount();
+
+      final call = calls.lastWhere((c) => c.method == 'fetchInboxUnreadCount');
+      expect(call.arguments, isNull);
+    });
+
+    test('sends types as lowercase names, including an empty set', () async {
+      replies['fetchInboxUnreadCount'] = () => 2;
+
+      expect(
+        await KlaviyoSDK()
+            .fetchInboxUnreadCount(types: {InboxMessageType.push}),
+        2,
+      );
+      var call = calls.lastWhere((c) => c.method == 'fetchInboxUnreadCount');
+      expect(call.arguments, {
+        'types': ['push'],
+      });
+
+      await KlaviyoSDK().fetchInboxUnreadCount(
+        types: {InboxMessageType.push, InboxMessageType.unknown},
+      );
+      call = calls.lastWhere((c) => c.method == 'fetchInboxUnreadCount');
+      expect(call.arguments, {
+        'types': ['push', 'unknown'],
+      });
+
+      await KlaviyoSDK().fetchInboxUnreadCount(types: <InboxMessageType>{});
+      call = calls.lastWhere((c) => c.method == 'fetchInboxUnreadCount');
+      expect(call.arguments, {'types': <String>[]});
     });
 
     test('wraps a native failure in a typed inbox exception', () async {
