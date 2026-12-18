@@ -57,11 +57,8 @@ internal object InboxBridge {
                     archiveFilter = archiveFilter.toArchiveFilter(),
                     types = types.toMessageTypes(),
                 )
-            } catch (e: InvalidTypesException) {
-                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
-                return
             } catch (e: IllegalArgumentException) {
-                onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
                 return
             }
         deliver(onResult, { page -> page.toBridgeMap() }) { done ->
@@ -100,7 +97,7 @@ internal object InboxBridge {
             try {
                 state.toStateChange()
             } catch (e: IllegalArgumentException) {
-                onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
                 return
             }
         deliver(onResult, { it }) { done ->
@@ -159,11 +156,8 @@ internal object InboxBridge {
         try {
             change = state.toStateChange()
             inboxFilter = filter.toInboxFilter()
-        } catch (e: InvalidTypesException) {
-            onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
-            return
         } catch (e: IllegalArgumentException) {
-            onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
+            onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
             return
         }
         deliver(onResult, { it }) { done ->
@@ -186,7 +180,7 @@ internal object InboxBridge {
             try {
                 state.toStateChange()
             } catch (e: IllegalArgumentException) {
-                onResult(InboxBridgeResult.Failure(InboxErrorCodes.STORAGE_FAILURE, e.message))
+                onResult(InboxBridgeResult.Failure(InboxErrorCodes.INVALID_ARGUMENTS, e.message))
                 return
             }
         deliver(onResult, { it }) { done ->

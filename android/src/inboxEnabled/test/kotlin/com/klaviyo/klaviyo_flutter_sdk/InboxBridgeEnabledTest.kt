@@ -486,6 +486,49 @@ class InboxBridgeEnabledTest {
     }
 
     @Test
+    fun `fetchPage with an unknown read filter is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, "bogus", null, null, done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `fetchPage with an unknown archive filter is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, "bogus", null, done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `updateMessageState with an unknown state is invalid arguments`() {
+        val code = failureCode<Boolean> { done -> InboxBridge.updateMessageState("m1", "bogus", done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+    }
+
+    @Test
+    fun `updateMessageStatesByIds with an unknown state is invalid arguments`() {
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStatesByIds("bogus", listOf("m1"), done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+    }
+
+    @Test
     fun `fetchUnreadCount passes types null and empty through`() {
         val seen = captureCountTypes()
 
@@ -589,6 +632,59 @@ class InboxBridgeEnabledTest {
             }
 
         assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk update with an unknown state is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "bogus",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk update with a null filter is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code = failureCode<Int> { done -> InboxBridge.updateMessageStates("read", null, done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk filter with an unknown read or archive filter is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val badRead =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "bogus", "archiveFilter" to "all"),
+                    done,
+                )
+            }
+        val badArchive =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "bogus"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badRead)
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badArchive)
         assertTrue(seen.isEmpty())
     }
 
