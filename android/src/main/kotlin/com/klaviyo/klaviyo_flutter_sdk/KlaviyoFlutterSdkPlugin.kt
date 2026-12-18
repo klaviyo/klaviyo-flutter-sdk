@@ -1035,20 +1035,25 @@ class KlaviyoFlutterSdkPlugin :
                 val cursor = call.argument<String>("cursor")
                 val readFilter = call.argument<String>("readFilter")
                 val archiveFilter = call.argument<String>("archiveFilter")
+                if (rejectNonListTypes(call, result)) return
+                val types = call.argument<Any>("types") as? List<*>
                 deliverInboxResult(result) { done ->
                     InboxBridge.fetchPage(
                         pageSize = pageSize,
                         cursor = cursor,
                         readFilter = readFilter,
                         archiveFilter = archiveFilter,
+                        types = types,
                         onResult = done,
                     )
                 }
             }
 
             "fetchInboxUnreadCount" -> {
+                if (rejectNonListTypes(call, result)) return
+                val types = call.argument<Any>("types") as? List<*>
                 deliverInboxResult(result) { done ->
-                    InboxBridge.fetchUnreadCount(done)
+                    InboxBridge.fetchUnreadCount(types, done)
                 }
             }
 
@@ -1118,8 +1123,10 @@ class KlaviyoFlutterSdkPlugin :
             }
 
             "clearInbox" -> {
+                if (rejectNonListTypes(call, result)) return
+                val types = call.argument<Any>("types") as? List<*>
                 deliverInboxResult(result) { done ->
-                    InboxBridge.clearAll(done)
+                    InboxBridge.clearAll(types, done)
                 }
             }
 
@@ -1161,6 +1168,21 @@ class KlaviyoFlutterSdkPlugin :
                 result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Reports INVALID_ARGUMENTS and returns true when the call carries a
+     * non-null `types` argument that is not a list. A missing or null `types`
+     * is valid and means every message type.
+     */
+    private fun rejectNonListTypes(
+        call: MethodCall,
+        result: Result,
+    ): Boolean {
+        val raw = call.argument<Any>("types")
+        if (raw == null || raw is List<*>) return false
+        result.error("INVALID_ARGUMENTS", "Inbox types must be a list of strings", null)
+        return true
     }
 
     /**

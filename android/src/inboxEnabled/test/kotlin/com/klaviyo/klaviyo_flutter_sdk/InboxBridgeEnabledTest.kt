@@ -2,11 +2,31 @@ package com.klaviyo.klaviyo_flutter_sdk
 
 import com.klaviyo.core.Registry
 import com.klaviyo.core.config.Log
+import com.klaviyo.inbox.InboxAction
+import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxChangeListener
+import com.klaviyo.inbox.InboxClearCallback
+import com.klaviyo.inbox.InboxContent
+import com.klaviyo.inbox.InboxCountCallback
+import com.klaviyo.inbox.InboxCursor
+import com.klaviyo.inbox.InboxDestination
+import com.klaviyo.inbox.InboxDestinationType
 import com.klaviyo.inbox.InboxException
+import com.klaviyo.inbox.InboxFilter
+import com.klaviyo.inbox.InboxMedia
+import com.klaviyo.inbox.InboxMessage
+import com.klaviyo.inbox.InboxMessageDelivery
+import com.klaviyo.inbox.InboxMessageState
+import com.klaviyo.inbox.InboxMessageType
+import com.klaviyo.inbox.InboxPage
+import com.klaviyo.inbox.InboxPageCallback
+import com.klaviyo.inbox.InboxQuery
+import com.klaviyo.inbox.InboxReadFilter
 import com.klaviyo.inbox.InboxResult
+import com.klaviyo.inbox.InboxStateChange
 import com.klaviyo.inbox.InboxUpdateCallback
 import com.klaviyo.inbox.KlaviyoInbox
+import com.klaviyo.inbox.PushContent
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -24,7 +44,8 @@ import org.junit.Test
 import java.io.Serializable
 
 /**
- * Tests for the inbox-enabled bridge's change observer, compiled only when
+ * Tests for the inbox-enabled bridge (change observer, click tracking, message
+ * mapping and `types` handling), compiled only when
  * `klaviyoIncludeInbox=true` so this file exercises the real implementation
  * rather than the disabled stub.
  *
@@ -232,6 +253,439 @@ class InboxBridgeEnabledTest {
 
         assertEquals(mapOf<String, Serializable?>("screen" to "inbox"), call.properties)
         verify(exactly = 2) { log.warning(any()) }
+    }
+
+    private fun fetchOnePage(message: InboxMessage): Map<String, Any?> {
+        every { KlaviyoInbox.fetchPage(any(), any<InboxPageCallback>()) } answers {
+            arg<InboxPageCallback>(1)
+                .onResult(InboxResult.Success(InboxPage(listOf(message), InboxCursor("next"))))
+        }
+        var page: Map<String, Any?>? = null
+        InboxBridge.fetchPage(20, null, null, null) {
+            page = (it as InboxBridgeResult.Success).value
+        }
+        return page!!
+    }
+
+    private fun message(content: InboxContent) =
+        InboxMessage(
+            id = "msg-1",
+            content = content,
+            title = "Row title",
+            body = "Row body",
+            thumbnailUrl = "https://example.com/t.png",
+            defaultDestination = InboxDestination(InboxDestinationType.DEEP_LINK, "app://home"),
+            sentAt = 1_700_000_000_000L,
+            delivery = InboxMessageDelivery.CAPTURED,
+            state = InboxMessageState(isRead = true, isArchived = false),
+            attribution = mapOf("message_id" to "abc"),
+        )
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun `a push maps to the envelope plus push content`() {
+        val push =
+            PushContent(
+                title = "Full title",
+                body = "Full body",
+                media = InboxMedia("https://example.com/i.png", "png"),
+                actions =
+                    listOf(
+                        InboxAction(
+                            "shop",
+                            "Shop",
+                            InboxDestination(InboxDestinationType.OPEN_URL, "https://example.com"),
+                        ),
+                    ),
+                customData = mapOf("k" to "v"),
+                badge = 3,
+                receivedAt = 1_700_000_005_000L,
+            )
+
+        val page = fetchOnePage(message(InboxContent.Push(push)))
+        val map = (page["messages"] as List<Map<String, Any?>>).single()
+
+        assertEquals("next", page["nextCursor"])
+        assertEquals("msg-1", map["id"])
+        assertEquals("Row title", map["title"])
+        assertEquals("Row body", map["body"])
+        assertEquals("https://example.com/t.png", map["thumbnailUrl"])
+        assertEquals(
+            mapOf("type" to "deep_link", "url" to "app://home"),
+            map["defaultDestination"],
+        )
+        assertEquals(1_700_000_000_000L, map["sentAt"])
+        assertEquals("captured", map["delivery"])
+        assertEquals(mapOf("isRead" to true, "isArchived" to false), map["state"])
+        assertEquals(mapOf("message_id" to "abc"), map["attribution"])
+        assertEquals(false, map.containsKey("collapseId"))
+        assertEquals(false, map.containsKey("type"))
+
+        val content = map["content"] as Map<String, Any?>
+        assertEquals("push", content["type"])
+        assertEquals("Full title", content["title"])
+        assertEquals("Full body", content["body"])
+        assertEquals(mapOf("url" to "https://example.com/i.png", "type" to "png"), content["media"])
+        assertEquals(
+            listOf(
+                mapOf(
+                    "id" to "shop",
+                    "label" to "Shop",
+                    "destination" to mapOf("type" to "open_url", "url" to "https://example.com"),
+                ),
+            ),
+            content["actions"],
+        )
+        assertEquals(mapOf("k" to "v"), content["customData"])
+        assertEquals(
+            mapOf(
+                "apsBadge" to null,
+                "config" to null,
+                "value" to null,
+                "notificationCount" to 3,
+            ),
+            content["badge"],
+        )
+        assertEquals(1_700_000_005_000L, content["receivedAt"])
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun `a push without media or badge maps them to null`() {
+        val push = PushContent(null, null, null, emptyList(), emptyMap(), null, 1L)
+
+        val page = fetchOnePage(message(InboxContent.Push(push)))
+        val content = ((page["messages"] as List<Map<String, Any?>>).single())["content"] as Map<String, Any?>
+
+        assertEquals(null, content["media"])
+        assertEquals(null, content["badge"])
+        assertEquals(emptyList<Any>(), content["actions"])
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun `unknown content keeps its raw type and json`() {
+        val page = fetchOnePage(message(InboxContent.Unknown("coupon", "{\"code\":\"X\"}")))
+        val content = ((page["messages"] as List<Map<String, Any?>>).single())["content"] as Map<String, Any?>
+
+        assertEquals(
+            mapOf("type" to "unknown", "rawType" to "coupon", "json" to "{\"code\":\"X\"}"),
+            content,
+        )
+    }
+
+    @Test
+    fun `an invalid cursor failure maps to the stale cursor code`() {
+        every { KlaviyoInbox.fetchPage(any(), any<InboxPageCallback>()) } answers {
+            arg<InboxPageCallback>(1)
+                .onResult(InboxResult.Failure(InboxException.InvalidCursor("stale", null)))
+        }
+        var result: InboxBridgeResult<Map<String, Any?>>? = null
+
+        InboxBridge.fetchPage(20, "old", null, null) { result = it }
+
+        assertEquals(
+            InboxErrorCodes.INVALID_CURSOR,
+            (result as InboxBridgeResult.Failure).code,
+        )
+    }
+
+    private fun captureQuery(): MutableList<InboxQuery> {
+        val queries = mutableListOf<InboxQuery>()
+        every { KlaviyoInbox.fetchPage(any(), any<InboxPageCallback>()) } answers {
+            queries.add(firstArg())
+        }
+        return queries
+    }
+
+    private fun captureCountTypes(): MutableList<Set<InboxMessageType>?> {
+        val seen = mutableListOf<Set<InboxMessageType>?>()
+        every {
+            KlaviyoInbox.fetchUnreadCount(any(), any<InboxCountCallback>())
+        } answers { seen.add(firstArg()) }
+        return seen
+    }
+
+    private fun captureClearTypes(): MutableList<Set<InboxMessageType>?> {
+        val seen = mutableListOf<Set<InboxMessageType>?>()
+        every {
+            KlaviyoInbox.clearAll(any(), any<InboxClearCallback>())
+        } answers { seen.add(firstArg()) }
+        return seen
+    }
+
+    private fun captureBulkFilters(): MutableList<InboxFilter> {
+        val seen = mutableListOf<InboxFilter>()
+        every {
+            KlaviyoInbox.updateMessageState(
+                any<InboxStateChange>(),
+                any<InboxFilter>(),
+                any<InboxCountCallback>(),
+            )
+        } answers { seen.add(secondArg()) }
+        return seen
+    }
+
+    private fun <T> failureCode(call: ((InboxBridgeResult<T>) -> Unit) -> Unit): String {
+        var result: InboxBridgeResult<T>? = null
+        call { result = it }
+        return (result as InboxBridgeResult.Failure).code
+    }
+
+    @Test
+    fun `fetchPage passes types through to the query`() {
+        val queries = captureQuery()
+
+        InboxBridge.fetchPage(20, null, null, null, listOf("push", "unknown")) { }
+
+        assertEquals(setOf(InboxMessageType.PUSH, InboxMessageType.UNKNOWN), queries.single().types)
+    }
+
+    @Test
+    fun `fetchPage with null types queries every type`() {
+        val queries = captureQuery()
+
+        InboxBridge.fetchPage(20, null, null, null, null) { }
+
+        assertEquals(null, queries.single().types)
+    }
+
+    @Test
+    fun `fetchPage with empty types queries an empty set`() {
+        val queries = captureQuery()
+
+        InboxBridge.fetchPage(20, null, null, null, emptyList<String>()) { }
+
+        assertEquals(emptySet<InboxMessageType>(), queries.single().types)
+    }
+
+    @Test
+    fun `fetchPage with an unknown type is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, null, listOf("coupon"), done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `fetchPage with a non-string type is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, null, listOf(5), done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `fetchPage with an unknown read filter is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, "bogus", null, null, done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `fetchPage with an unknown archive filter is invalid arguments and does not reach native`() {
+        val queries = captureQuery()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, "bogus", null, done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(queries.isEmpty())
+    }
+
+    @Test
+    fun `updateMessageState with an unknown state is invalid arguments`() {
+        val code = failureCode<Boolean> { done -> InboxBridge.updateMessageState("m1", "bogus", done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+    }
+
+    @Test
+    fun `updateMessageStatesByIds with an unknown state is invalid arguments`() {
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStatesByIds("bogus", listOf("m1"), done)
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+    }
+
+    @Test
+    fun `fetchUnreadCount passes types null and empty through`() {
+        val seen = captureCountTypes()
+
+        InboxBridge.fetchUnreadCount(listOf("push")) { }
+        InboxBridge.fetchUnreadCount(null) { }
+        InboxBridge.fetchUnreadCount(emptyList<String>()) { }
+
+        assertEquals(
+            listOf<Set<InboxMessageType>?>(
+                setOf(InboxMessageType.PUSH),
+                null,
+                emptySet(),
+            ),
+            seen,
+        )
+    }
+
+    @Test
+    fun `fetchUnreadCount with an unknown type is invalid arguments`() {
+        val seen = captureCountTypes()
+
+        val code = failureCode<Int> { done -> InboxBridge.fetchUnreadCount(listOf("nope"), done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `clearAll passes types null and empty through`() {
+        val seen = captureClearTypes()
+
+        InboxBridge.clearAll(listOf("unknown")) { }
+        InboxBridge.clearAll(null) { }
+        InboxBridge.clearAll(emptyList<String>()) { }
+
+        assertEquals(
+            listOf<Set<InboxMessageType>?>(
+                setOf(InboxMessageType.UNKNOWN),
+                null,
+                emptySet(),
+            ),
+            seen,
+        )
+    }
+
+    @Test
+    fun `clearAll with an unknown type is invalid arguments`() {
+        val seen = captureClearTypes()
+
+        val code = failureCode<Int> { done -> InboxBridge.clearAll(listOf("PUSH"), done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk filter passes types null and empty through`() {
+        val seen = captureBulkFilters()
+        val base = mapOf("readFilter" to "unread", "archiveFilter" to "all")
+
+        InboxBridge.updateMessageStates("read", base + ("types" to listOf("push"))) { }
+        InboxBridge.updateMessageStates("read", base) { }
+        InboxBridge.updateMessageStates("read", base + ("types" to emptyList<String>())) { }
+
+        assertEquals(
+            listOf<Set<InboxMessageType>?>(setOf(InboxMessageType.PUSH), null, emptySet()),
+            seen.map { it.types },
+        )
+        assertEquals(InboxReadFilter.UNREAD, seen.first().readFilter)
+        assertEquals(InboxArchiveFilter.ALL, seen.first().archiveFilter)
+    }
+
+    @Test
+    fun `the bulk filter with an unknown type is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all", "types" to listOf("x")),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk filter with a non-list types is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all", "types" to "push"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk update with an unknown state is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "bogus",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk update with a null filter is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val code = failureCode<Int> { done -> InboxBridge.updateMessageStates("read", null, done) }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun `the bulk filter with an unknown read or archive filter is invalid arguments`() {
+        val seen = captureBulkFilters()
+
+        val badRead =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "bogus", "archiveFilter" to "all"),
+                    done,
+                )
+            }
+        val badArchive =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "bogus"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badRead)
+        assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badArchive)
+        assertTrue(seen.isEmpty())
     }
 
     @Test
