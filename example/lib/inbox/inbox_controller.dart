@@ -164,7 +164,7 @@ class InboxController extends ChangeNotifier {
 
   /// Applies [state] to one message, then re-reads so the list shows what the
   /// SDK stored. A message the device does not have reports a notice instead.
-  Future<void> setMessageState(String id, InboxMessageState state) async {
+  Future<void> setMessageState(String id, InboxMessageStateChange state) async {
     final request = ++_latestStateRequest;
     String? notice;
     try {

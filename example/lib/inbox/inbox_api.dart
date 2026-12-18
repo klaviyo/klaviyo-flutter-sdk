@@ -49,7 +49,7 @@ class InboxApi {
   final Future<int> Function() fetchUnreadCount;
 
   /// Applies a state to one message. True when the device has the message.
-  final Future<bool> Function(String messageId, InboxMessageState state)
+  final Future<bool> Function(String messageId, InboxMessageStateChange state)
       updateMessageState;
 
   /// The SDK's best-effort "the inbox may have changed" signal.

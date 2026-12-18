@@ -16,9 +16,10 @@ import 'models/klaviyo_push_data.dart';
 import 'models/klaviyo_push_opened.dart';
 import 'models/klaviyo_push_token.dart';
 import 'models/profile_property.dart';
+import 'models/inbox_content.dart';
 import 'models/inbox_filter.dart';
 import 'models/inbox_filters.dart';
-import 'models/inbox_message_state.dart';
+import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
 import 'enums/klaviyo_log_level.dart';
 import 'services/background_push_data.dart';
@@ -927,9 +928,14 @@ class KlaviyoSDK {
   /// defaults to [InboxArchiveFilter.active], so an archive view must ask for
   /// [InboxArchiveFilter.archived] or [InboxArchiveFilter.all].
   ///
-  /// A cursor is only valid with the filters it was issued under. Reusing one
-  /// with different filters surfaces as [KlaviyoInboxErrorReason.invalidCursor];
-  /// restart paging from the first page when that happens.
+  /// [types] limits the page to those message types. Null, the default, returns
+  /// every type, including [InboxMessageType.unknown]; an empty set returns
+  /// nothing.
+  ///
+  /// A cursor is only valid with the filters and [types] it was issued under.
+  /// Reusing one with different filters or types surfaces as
+  /// [KlaviyoInboxErrorReason.invalidCursor]; restart paging from the first
+  /// page when that happens.
   ///
   /// Throws [KlaviyoInboxException] when the native inbox fails. When
   /// [KlaviyoInboxErrorReason.invalidCursor] is reported, the cursor did not
@@ -959,12 +965,14 @@ class KlaviyoSDK {
     String? cursor,
     InboxReadFilter readFilter = InboxReadFilter.all,
     InboxArchiveFilter archiveFilter = InboxArchiveFilter.active,
+    Set<InboxMessageType>? types,
   }) async {
     return _nativeWrapper.fetchInboxPage(
       pageSize: pageSize,
       cursor: cursor,
       readFilter: readFilter,
       archiveFilter: archiveFilter,
+      types: types,
     );
   }
 
@@ -973,8 +981,12 @@ class KlaviyoSDK {
   ///
   /// Zero when nothing has been captured yet. This is the inbox's own count,
   /// which is independent of the app-icon badge an individual push carried.
-  Future<int> fetchInboxUnreadCount() async {
-    return _nativeWrapper.fetchInboxUnreadCount();
+  ///
+  /// [types] counts only those message types. Null, the default, counts every
+  /// type, including [InboxMessageType.unknown]; pass the types your app shows
+  /// so a badge matches the list. An empty set counts nothing.
+  Future<int> fetchInboxUnreadCount({Set<InboxMessageType>? types}) async {
+    return _nativeWrapper.fetchInboxUnreadCount(types: types);
   }
 
   /// Puts a message into [state].
@@ -987,7 +999,7 @@ class KlaviyoSDK {
   /// it. Throws [KlaviyoInboxException] when the native store fails.
   Future<bool> updateInboxMessageState(
     String messageId,
-    InboxMessageState state,
+    InboxMessageStateChange state,
   ) async {
     return _nativeWrapper.updateInboxMessageState(messageId, state);
   }
@@ -1056,23 +1068,24 @@ class KlaviyoSDK {
   /// ```dart
   /// // Archive everything.
   /// await klaviyo.updateInboxMessageStates(
-  ///   InboxMessageState.archived,
+  ///   InboxMessageStateChange.archived,
   ///   InboxFilter.allMessages,
   /// );
   ///
   /// // Mark everything visible in the inbox as read.
   /// await klaviyo.updateInboxMessageStates(
-  ///   InboxMessageState.read,
+  ///   InboxMessageStateChange.read,
   ///   InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
   /// );
   /// ```
   ///
   /// [filter] is required: there is no default, so a bulk change never has to
-  /// guess which messages were meant. The state is local to this device, like
+  /// guess which messages were meant. Its [InboxFilter.types] narrows the
+  /// change to those message types; null matches every type. The state is local to this device, like
   /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
   /// store fails.
   Future<int> updateInboxMessageStates(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     InboxFilter filter,
   ) async {
     return _nativeWrapper.updateInboxMessageStates(state, filter);
@@ -1092,7 +1105,7 @@ class KlaviyoSDK {
   /// [updateInboxMessageState]. Throws [KlaviyoInboxException] when the native
   /// store fails.
   Future<int> updateInboxMessageStatesByIds(
-    InboxMessageState state,
+    InboxMessageStateChange state,
     List<String> messageIds,
   ) async {
     return _nativeWrapper.updateInboxMessageStatesByIds(state, messageIds);
@@ -1109,10 +1122,13 @@ class KlaviyoSDK {
   /// already clears the inbox in full on both platforms, for every company, so
   /// one profile's messages are never shown to the next.
   ///
+  /// [types] removes only messages of those types and leaves the rest. Null,
+  /// the default, removes every type; an empty set removes nothing.
+  ///
   /// [inboxChanged] listeners fire once, and not at all when there was nothing
   /// to remove. Throws [KlaviyoInboxException] when the native store fails.
-  Future<int> clearInbox() async {
-    return _nativeWrapper.clearInbox();
+  Future<int> clearInbox({Set<InboxMessageType>? types}) async {
+    return _nativeWrapper.clearInbox(types: types);
   }
 
   /// Private methods

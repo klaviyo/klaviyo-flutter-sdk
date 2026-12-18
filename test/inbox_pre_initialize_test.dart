@@ -54,7 +54,7 @@ void main() {
     test('updateInboxMessageState reports the message as not found', () async {
       expect(
         await KlaviyoSDK()
-            .updateInboxMessageState('msg-1', InboxMessageState.read),
+            .updateInboxMessageState('msg-1', InboxMessageStateChange.read),
         isFalse,
       );
       expect(calls, ['updateInboxMessageState']);
