@@ -6,6 +6,8 @@
 
 - **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v070).
 - **`KlaviyoProfile` and `KlaviyoEvent` equality now includes `properties`.** `==` and `hashCode` compare `properties` deeply, including nested maps and lists. Two profiles or events that differ only in `properties` used to be equal; now they are not. Null `properties` and an empty map are not equal. The SDK now depends on `package:collection`.
+- **Updated native iOS SDK to 5.8.0**. See [klaviyo-swift-sdk 5.8.0](https://github.com/klaviyo/klaviyo-swift-sdk/releases/tag/5.8.0).
+- **Updated native Android SDK to 4.8.0**. See [klaviyo-android-sdk 4.8.0](https://github.com/klaviyo/klaviyo-android-sdk/releases/tag/4.8.0).
 
 ## 0.6.1
 
