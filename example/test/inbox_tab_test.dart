@@ -36,6 +36,9 @@ class _FakeInboxApi {
 
   /// When set, a page read waits on it, so a test can hold a fetch open.
   Completer<void>? fetchGate;
+
+  /// When set, a bulk change by filter or by ID waits on it.
+  Completer<void>? bulkGate;
   final _changes = StreamController<void>.broadcast();
 
   InboxApi build() => InboxApi(
@@ -69,10 +72,12 @@ class _FakeInboxApi {
         },
         updateMessageStates: (state, filter) async {
           bulkCalls.add((state, filter));
+          await bulkGate?.future;
           return bulkResult;
         },
         updateMessageStatesByIds: (state, ids) async {
           idsCalls.add((state, ids));
+          await bulkGate?.future;
           return ids.length;
         },
         clearInbox: ({Set<InboxMessageType>? types}) async {
@@ -554,7 +559,7 @@ void main() {
     expect(fake.bulkCalls, [
       (
         InboxMessageStateChange.read,
-        InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.all),
+        InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
       ),
       (
         InboxMessageStateChange.archived,
@@ -578,6 +583,10 @@ void main() {
     await _pumpTab(tester, fake);
 
     await openMenuItem(tester, 'inbox_clear_all_button');
+    expect(
+      find.text('Removes every message from this device.'),
+      findsOneWidget,
+    );
     await tester
         .tap(find.byKey(const ValueKey('inbox_clear_all_cancel_button')));
     await tester.pumpAndSettle();
@@ -629,6 +638,153 @@ void main() {
     await fake.close();
   });
 
+  testWidgets('a change signal keeps the result of a bulk change on screen', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+
+    await openMenuItem(tester, 'inbox_clear_all_button');
+    await tester.tap(
+      find.byKey(const ValueKey('inbox_clear_all_confirm_button')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cleared 3 messages'), findsOneWidget);
+
+    final fetches = fake.fetchCalls;
+    fake.emitChange();
+    await tester.pumpAndSettle();
+
+    expect(fake.fetchCalls, fetches + 1);
+    expect(find.textContaining('Cleared 3 messages'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('the refresh button hides the last notice', (tester) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+
+    await openMenuItem(tester, 'inbox_archive_all_button');
+    expect(find.textContaining('3 changed'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_refresh_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('3 changed'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a click during a bulk change does not drop its result', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+    final fetches = fake.fetchCalls;
+
+    fake.bulkGate = Completer<void>();
+    await openMenuItem(tester, 'inbox_archive_all_button');
+    await tester.tap(find.text('Hello'));
+    await tester.pumpAndSettle();
+    expect(fake.clickCalls, [('msg-1', null)]);
+
+    fake.bulkGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('3 changed'), findsOneWidget);
+    expect(fake.fetchCalls, fetches + 1);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a bulk change by ID unticks only the IDs it sent', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = _FakeInboxApi(
+      messages: [_message(), _message(id: 'msg-2')],
+    );
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-1')));
+    await tester.pumpAndSettle();
+    fake.bulkGate = Completer<void>();
+    await tester.tap(
+      find.byKey(const ValueKey('inbox_mark_selected_read_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-2')));
+    await tester.pumpAndSettle();
+
+    fake.bulkGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(fake.idsCalls.single.$2, ['msg-1']);
+    expect(find.textContaining('1 of 1 selected changed'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).at(0)).value, isFalse);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).at(1)).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('expanding a second message collapses the first', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = _FakeInboxApi(
+      messages: [_message(), _message(id: 'msg-2')],
+    );
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_details_button_msg-1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('inbox_message_details_msg-1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('inbox_details_button_msg-2')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('inbox_message_details_msg-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('inbox_message_details_msg-2')),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('tapping inside the details does not record a click', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_details_button_msg-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('delivery'));
+    await tester.pumpAndSettle();
+
+    expect(fake.clickCalls, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
   testWidgets('the types filter is passed to reads, counts and bulk calls', (
     tester,
   ) async {
@@ -651,6 +807,10 @@ void main() {
     expect(fake.fetchTypes.last, {InboxMessageType.unknown});
 
     await openMenuItem(tester, 'inbox_clear_all_button');
+    expect(
+      find.text('Removes every unknown message from this device.'),
+      findsOneWidget,
+    );
     await tester.tap(
       find.byKey(const ValueKey('inbox_clear_all_confirm_button')),
     );

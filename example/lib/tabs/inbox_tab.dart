@@ -29,7 +29,7 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
   late final InboxController _controller;
   late final InboxApi _api;
   bool _diagnosticsExpanded = false;
-  final Set<String> _expandedDetails = {};
+  String? _expandedMessageId;
 
   @override
   void initState() {
@@ -45,6 +45,11 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _controller.refresh();
+  }
+
+  Future<void> _refreshFromUser() {
+    _controller.dismissNotice();
+    return _controller.refresh();
   }
 
   void _onChanged() {
@@ -100,14 +105,14 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
             merge: false,
             child: IconButton(
               tooltip: 'Read the inbox again',
-              onPressed: _controller.refresh,
+              onPressed: _refreshFromUser,
               icon: const Icon(Icons.refresh),
             ),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _controller.refresh,
+        onRefresh: _refreshFromUser,
         child: ListView(
           // Scrollable even when the content fits, so pull-to-refresh works on
           // an empty inbox.
@@ -418,7 +423,7 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
         return _controller.setStatesWhere(
           InboxMessageStateChange.read,
           InboxReadFilter.unread,
-          InboxArchiveFilter.all,
+          InboxArchiveFilter.active,
         );
       case _BulkAction.archiveAll:
         return _controller.setStatesWhere(
@@ -443,8 +448,11 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
       builder: (context) => AlertDialog(
         title: const Text('Clear the inbox?'),
         content: Text(
-          'Removes every ${_controller.typesSelection.name} message '
-          'from this device.',
+          'Removes every ${switch (_controller.typesSelection) {
+            InboxTypesSelection.all => 'message',
+            InboxTypesSelection.push => 'push message',
+            InboxTypesSelection.unknown => 'unknown message',
+          }} from this device.',
         ),
         actions: [
           TestId(
@@ -591,14 +599,13 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
 
   Widget _messageRow(BuildContext context, InboxMessage message) {
     final theme = Theme.of(context);
-    final expanded = _expandedDetails.contains(message.id);
+    final expanded = _expandedMessageId == message.id;
     final isRead = message.state.isRead;
 
     return TestId(
       'inbox_message_${message.id}',
       merge: false,
       child: GestureDetector(
-        onTap: () => _controller.trackClick(message.id),
         child: Container(
           color: message.state.isArchived
               ? const Color(0xFFFBDADA)
@@ -629,28 +636,32 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                     ),
                   ),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          message.title ?? message.body ?? '(no title)',
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight:
-                                isRead ? FontWeight.normal : FontWeight.bold,
-                          ),
-                        ),
-                        if (message.title != null && message.body != null)
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _controller.trackClick(message.id),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            message.body!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium,
+                            message.title ?? message.body ?? '(no title)',
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight:
+                                  isRead ? FontWeight.normal : FontWeight.bold,
+                            ),
                           ),
-                        Text(
-                          InboxFormatting.sortTime(message),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+                          if (message.title != null && message.body != null)
+                            Text(
+                              message.body!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          Text(
+                            InboxFormatting.sortTime(message),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -700,11 +711,7 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                     'inbox_details_button_${message.id}',
                     child: TextButton(
                       onPressed: () => setState(() {
-                        if (expanded) {
-                          _expandedDetails.remove(message.id);
-                        } else {
-                          _expandedDetails.add(message.id);
-                        }
+                        _expandedMessageId = expanded ? null : message.id;
                       }),
                       child: Text(expanded ? 'Hide details' : 'Details'),
                     ),

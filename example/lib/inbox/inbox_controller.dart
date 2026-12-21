@@ -68,6 +68,7 @@ class InboxController extends ChangeNotifier {
   /// can be ignored.
   int _latestFetch = 0;
   int _latestStateRequest = 0;
+  int _latestClickRequest = 0;
   int _latestCountFetch = 0;
 
   List<InboxMessage> get messages => _pages.expand((page) => page).toList();
@@ -140,7 +141,6 @@ class InboxController extends ChangeNotifier {
   /// returned, so the spinner covers the whole read.
   Future<void> refresh() {
     _isRefreshing = true;
-    _stateNotice = null;
     return Future.wait([
       _fetchFirstPage(),
       _fetchUnreadCount(),
@@ -217,16 +217,31 @@ class InboxController extends ChangeNotifier {
   }
 
   /// Records a click on a message, or on its action [actionId], and reports
-  /// whether the SDK queued it.
+  /// whether the SDK queued it. A click never replaces the notice or the
+  /// re-read of a state change that is still running.
   Future<void> trackClick(String id, {String? actionId}) async {
+    final request = ++_latestClickRequest;
     final target = actionId == null ? 'message $id' : 'action $actionId of $id';
-    await _runWithNotice(() async {
+    String notice;
+    try {
       final queued = await _api.trackMessageClick(id, actionId: actionId);
-      return queued
+      notice = queued
           ? 'Click on $target queued.'
           : 'Click on $target was not queued: this device has no such '
               'message or action.';
-    });
+    } catch (error) {
+      notice = 'Failed: ${describe(error)}';
+    }
+    if (request != _latestClickRequest || _disposed) return;
+    _stateNotice = notice;
+    notifyListeners();
+  }
+
+  /// Hides the notice, for a read the user asked for.
+  void dismissNotice() {
+    if (_stateNotice == null) return;
+    _stateNotice = null;
+    notifyListeners();
   }
 
   /// Puts every message matching the read and archive filters, and the types
@@ -236,25 +251,25 @@ class InboxController extends ChangeNotifier {
     InboxReadFilter read,
     InboxArchiveFilter archive,
   ) async {
-    final filter =
-        InboxFilter.where(read, archive, types: _typesSelection.types);
+    final selection = _typesSelection;
+    final filter = InboxFilter.where(read, archive, types: selection.types);
     await _runWithNotice(
       () async {
         final count = await _api.updateMessageStates(state, filter);
-        return '${state.name}: $count changed (types ${_typesSelection.name}).';
+        return '${state.name}: $count changed (types ${selection.name}).';
       },
       refetch: true,
     );
   }
 
-  /// Puts the ticked messages into [state], then clears the selection and
+  /// Puts the ticked messages into [state], then unticks the ones it sent and
   /// re-reads.
   Future<void> setSelectedStates(InboxMessageStateChange state) async {
     final ids = _selectedIds.toList();
     await _runWithNotice(
       () async {
         final count = await _api.updateMessageStatesByIds(state, ids);
-        _selectedIds.clear();
+        _selectedIds.removeAll(ids);
         return '${state.name}: $count of ${ids.length} selected changed.';
       },
       refetch: true,
@@ -263,12 +278,12 @@ class InboxController extends ChangeNotifier {
 
   /// Removes every message of the types selection, then re-reads.
   Future<void> clearAll() async {
+    final selection = _typesSelection;
     await _runWithNotice(
       () async {
-        final count = await _api.clearInbox(types: _typesSelection.types);
-        _selectedIds.clear();
+        final count = await _api.clearInbox(types: selection.types);
         return 'Cleared $count ${count == 1 ? 'message' : 'messages'} '
-            '(types ${_typesSelection.name}).';
+            '(types ${selection.name}).';
       },
       refetch: true,
     );
