@@ -39,6 +39,9 @@ class _FakeInboxApi {
 
   /// When set, a bulk change by filter or by ID waits on it.
   Completer<void>? bulkGate;
+
+  /// When set, a single-message state change waits on it.
+  Completer<void>? stateGate;
   final _changes = StreamController<void>.broadcast();
 
   InboxApi build() => InboxApi(
@@ -64,6 +67,7 @@ class _FakeInboxApi {
         },
         updateMessageState: (id, state) async {
           stateCalls.add((id, state));
+          await stateGate?.future;
           return lastUpdateResult ?? true;
         },
         trackMessageClick: (id, {String? actionId}) async {
@@ -696,6 +700,34 @@ void main() {
 
     expect(find.textContaining('3 changed'), findsOneWidget);
     expect(fake.fetchCalls, fetches + 1);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a single change that finishes after a bulk change re-reads', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+    final fetches = fake.fetchCalls;
+
+    fake.stateGate = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('inbox_read_toggle_msg-1')));
+    await tester.pump();
+    final gate = fake.stateGate!;
+    fake.stateGate = null;
+
+    await openMenuItem(tester, 'inbox_archive_all_button');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3 changed'), findsOneWidget);
+    expect(fake.fetchCalls, fetches + 1);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(fake.fetchCalls, fetches + 2);
+    expect(find.textContaining('3 changed'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await fake.close();

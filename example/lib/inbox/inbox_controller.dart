@@ -210,15 +210,18 @@ class InboxController extends ChangeNotifier {
     } catch (error) {
       notice = 'Failed: ${describe(error)}';
     }
-    if (request != _latestStateRequest || _disposed) return;
-    _stateNotice = notice;
-    notifyListeners();
+    if (_disposed) return;
+    if (request == _latestStateRequest) {
+      _stateNotice = notice;
+      notifyListeners();
+    }
     await Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
   }
 
-  /// Records a click on a message, or on its action [actionId], and reports
-  /// whether the SDK queued it. A click never replaces the notice or the
-  /// re-read of a state change that is still running.
+  /// Records a click on a message, or on its action [actionId], and shows
+  /// whether the SDK queued it. A click has its own request counter, so it
+  /// cannot cancel the notice or the re-read of a state change still running;
+  /// a state change that finishes later replaces the click's notice.
   Future<void> trackClick(String id, {String? actionId}) async {
     final request = ++_latestClickRequest;
     final target = actionId == null ? 'message $id' : 'action $actionId of $id';
@@ -306,9 +309,11 @@ class InboxController extends ChangeNotifier {
     } catch (error) {
       notice = 'Failed: ${describe(error)}';
     }
-    if (request != _latestStateRequest || _disposed) return;
-    _stateNotice = notice;
-    notifyListeners();
+    if (_disposed) return;
+    if (request == _latestStateRequest) {
+      _stateNotice = notice;
+      notifyListeners();
+    }
     if (refetch) await Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
   }
 

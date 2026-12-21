@@ -605,122 +605,117 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
     return TestId(
       'inbox_message_${message.id}',
       merge: false,
-      child: GestureDetector(
-        child: Container(
-          color: message.state.isArchived
-              ? const Color(0xFFFBDADA)
-              : isRead
-                  ? theme.colorScheme.surfaceContainerHigh
-                  : theme.colorScheme.surface,
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TestId(
-                    'inbox_select_toggle_${message.id}',
-                    child: Checkbox(
-                      value: _controller.selectedIds.contains(message.id),
-                      visualDensity: VisualDensity.compact,
-                      onChanged: (_) => _controller.toggleSelected(message.id),
-                    ),
+      child: Container(
+        color: message.state.isArchived
+            ? const Color(0xFFFBDADA)
+            : isRead
+                ? theme.colorScheme.surfaceContainerHigh
+                : theme.colorScheme.surface,
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TestId(
+                  'inbox_select_toggle_${message.id}',
+                  child: Checkbox(
+                    value: _controller.selectedIds.contains(message.id),
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (_) => _controller.toggleSelected(message.id),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5, right: 8),
-                    child: CircleAvatar(
-                      radius: 4,
-                      backgroundColor:
-                          isRead ? Colors.transparent : Colors.blue,
-                    ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 5, right: 8),
+                  child: CircleAvatar(
+                    radius: 4,
+                    backgroundColor: isRead ? Colors.transparent : Colors.blue,
                   ),
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _controller.trackClick(message.id),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            message.title ?? message.body ?? '(no title)',
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight:
-                                  isRead ? FontWeight.normal : FontWeight.bold,
-                            ),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _controller.trackClick(message.id),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.title ?? message.body ?? '(no title)',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight:
+                                isRead ? FontWeight.normal : FontWeight.bold,
                           ),
-                          if (message.title != null && message.body != null)
-                            Text(
-                              message.body!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium,
-                            ),
+                        ),
+                        if (message.title != null && message.body != null)
                           Text(
-                            InboxFormatting.sortTime(message),
-                            style: theme.textTheme.bodySmall,
+                            message.body!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium,
                           ),
-                        ],
-                      ),
+                        Text(
+                          InboxFormatting.sortTime(message),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-              Row(
-                children: [
-                  TestId(
-                    'inbox_read_toggle_${message.id}',
-                    child: TextButton.icon(
-                      onPressed: () => _controller.setMessageState(
-                        message.id,
-                        isRead
-                            ? InboxMessageStateChange.unread
-                            : InboxMessageStateChange.read,
-                      ),
-                      icon: Icon(
-                        isRead
-                            ? Icons.mark_email_unread
-                            : Icons.mark_email_read,
-                        size: 18,
-                      ),
-                      label: Text(isRead ? 'Mark unread' : 'Mark read'),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                TestId(
+                  'inbox_read_toggle_${message.id}',
+                  child: TextButton.icon(
+                    onPressed: () => _controller.setMessageState(
+                      message.id,
+                      isRead
+                          ? InboxMessageStateChange.unread
+                          : InboxMessageStateChange.read,
+                    ),
+                    icon: Icon(
+                      isRead ? Icons.mark_email_unread : Icons.mark_email_read,
+                      size: 18,
+                    ),
+                    label: Text(isRead ? 'Mark unread' : 'Mark read'),
+                  ),
+                ),
+                TestId(
+                  'inbox_archive_toggle_${message.id}',
+                  child: TextButton.icon(
+                    onPressed: () => _controller.setMessageState(
+                      message.id,
+                      message.state.isArchived
+                          ? InboxMessageStateChange.unarchived
+                          : InboxMessageStateChange.archived,
+                    ),
+                    icon: Icon(
+                      message.state.isArchived
+                          ? Icons.unarchive
+                          : Icons.archive,
+                      size: 18,
+                    ),
+                    label: Text(
+                      message.state.isArchived ? 'Unarchive' : 'Archive',
                     ),
                   ),
-                  TestId(
-                    'inbox_archive_toggle_${message.id}',
-                    child: TextButton.icon(
-                      onPressed: () => _controller.setMessageState(
-                        message.id,
-                        message.state.isArchived
-                            ? InboxMessageStateChange.unarchived
-                            : InboxMessageStateChange.archived,
-                      ),
-                      icon: Icon(
-                        message.state.isArchived
-                            ? Icons.unarchive
-                            : Icons.archive,
-                        size: 18,
-                      ),
-                      label: Text(
-                        message.state.isArchived ? 'Unarchive' : 'Archive',
-                      ),
-                    ),
+                ),
+                const Spacer(),
+                TestId(
+                  'inbox_details_button_${message.id}',
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _expandedMessageId = expanded ? null : message.id;
+                    }),
+                    child: Text(expanded ? 'Hide details' : 'Details'),
                   ),
-                  const Spacer(),
-                  TestId(
-                    'inbox_details_button_${message.id}',
-                    child: TextButton(
-                      onPressed: () => setState(() {
-                        _expandedMessageId = expanded ? null : message.id;
-                      }),
-                      child: Text(expanded ? 'Hide details' : 'Details'),
-                    ),
-                  ),
-                ],
-              ),
-              if (expanded) _details(context, message),
-            ],
-          ),
+                ),
+              ],
+            ),
+            if (expanded) _details(context, message),
+          ],
         ),
       ),
     );
