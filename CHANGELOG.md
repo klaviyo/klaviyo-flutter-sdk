@@ -6,6 +6,8 @@
 
 - **iOS: minimum deployment target raised from 13.0 to 15.0** — `Package.swift` and the podspec now declare iOS 15.0, matching the README. Apps must set their iOS deployment target to 15.0 or higher. iOS 15 runs on every device that runs iOS 13 (iPhone 6s and newer), so no devices are dropped. The plugin's iOS 13 code paths are gone; logging that used to be skipped below iOS 14 now always runs.
 
+- **iOS (Swift Package Manager): geofencing is now opt-in.** `Package.swift` links `KlaviyoLocation` only when `KLAVIYO_INCLUDE_LOCATION=true` is set in the build environment, and leaves out `KlaviyoForms` when `KLAVIYO_INCLUDE_FORMS=false`. This matches CocoaPods and Android. Swift Package Manager apps that use geofencing must set `KLAVIYO_INCLUDE_LOCATION=true`. See [Enabling Geofencing](README.md#enabling-geofencing) and the [migration guide](MIGRATION_GUIDE.md#swift-package-manager-apps-geofencing-is-now-opt-in).
+
 These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide](MIGRATION_GUIDE.md#migrating-to-v100) for replacements.
 
 - **`KlaviyoSDK.handlePushNotificationReceived` and `KlaviyoSDK.handlePushNotificationOpened`** are removed. They only logged a message; push tracking is automatic.

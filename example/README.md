@@ -77,7 +77,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 #### iOS
 
-1. The example builds with Swift Package Manager, which always links `KlaviyoLocation`, so there's no flag to set. (In your own app, CocoaPods builds need `ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'` in `ios/Podfile`; see the main README.)
+1. The example builds with Swift Package Manager. Geofencing is off unless `KLAVIYO_INCLUDE_LOCATION=true` is set when the build runs, for example `KLAVIYO_INCLUDE_LOCATION=true flutter run`. CI sets it. To build from the Xcode app, run `launchctl setenv KLAVIYO_INCLUDE_LOCATION true` and restart Xcode. After changing the variable, run `flutter clean` and clear DerivedData. See [Enabling Geofencing](../README.md#enabling-geofencing) in the main README.
 
 2. Add location permission descriptions and the `location` background mode to `ios/Runner/Info.plist`. Without `location` under `UIBackgroundModes`, iOS won't allow background location updates, so geofencing won't start:
    ```xml
@@ -95,7 +95,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 3. Rebuild:
    ```bash
-   flutter clean && flutter run
+   flutter clean && KLAVIYO_INCLUDE_LOCATION=true flutter run
    ```
 
 ### Expected Behavior
