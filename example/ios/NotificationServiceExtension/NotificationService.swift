@@ -8,6 +8,13 @@
 import KlaviyoSwiftExtension
 import UserNotifications
 
+// Mobile Inbox only: link KlaviyoInboxExtension to this target when the app sets
+// KLAVIYO_INCLUDE_INBOX=true. Without inbox, remove it from the target, along with
+// this import and the capture call in didReceive.
+#if canImport(KlaviyoInboxExtension)
+import KlaviyoInboxExtension
+#endif
+
 class NotificationService: UNNotificationServiceExtension {
     var request: UNNotificationRequest!
     var contentHandler: ((UNNotificationContent) -> Void)?
@@ -25,15 +32,23 @@ class NotificationService: UNNotificationServiceExtension {
         bestAttemptContent = (request.content.mutableCopy() as? UNMutableNotificationContent)
         
         if let bestAttemptContent {
-            // Let Klaviyo handle the notification content modification
-            // This handles:
-            // - Rich media (images) attached to push notifications
-            // - Badge count management (increment/set based on payload)
-            KlaviyoExtensionSDK.handleNotificationServiceDidReceivedRequest(
-                request: self.request,
-                bestAttemptContent: bestAttemptContent,
-                contentHandler: contentHandler
-            )
+            // Optional Mobile Inbox: capture the push first, then continue with rich push handling.
+            // Capture waits at most one second and never throws, so it cannot block the notification.
+            let userInfo = request.content.userInfo
+            Task {
+                #if canImport(KlaviyoInboxExtension)
+                await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
+                #endif
+                // Let Klaviyo handle the notification content modification
+                // This handles:
+                // - Rich media (images) attached to push notifications
+                // - Badge count management (increment/set based on payload)
+                KlaviyoExtensionSDK.handleNotificationServiceDidReceivedRequest(
+                    request: request,
+                    bestAttemptContent: bestAttemptContent,
+                    contentHandler: contentHandler
+                )
+            }
         } else {
             // If we can't create mutable content, deliver the original notification immediately
             contentHandler(request.content)
@@ -61,8 +76,8 @@ class NotificationService: UNNotificationServiceExtension {
               let userDefaults = UserDefaults(suiteName: appGroup) else { return }
         if let kvPairs = userInfo["key_value_pairs"] as? [String: Any] {
             var result = ""
-            for (key, value) in kvPairs {
-                result += "Key: \(key), Value: \(value)\n"
+            for (name, value) in kvPairs {
+                result += "Key: \(name), Value: \(value)\n"
             }
             userDefaults.set(result, forKey: "key_value_pairs")
         }
