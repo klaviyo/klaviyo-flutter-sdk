@@ -13,7 +13,6 @@ import UserNotifications
 
 // MARK: - Logger
 
-@available(iOS 14.0, *)
 extension Logger {
     private static let enabledKlaviyoFlutterSDK = Logger(
         subsystem: "com.klaviyo.flutter",
@@ -58,7 +57,6 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
     private var cachedError: [String: Any]?
     private var cachedOpenedNotification: [String: Any]?
     private var cachedSilentPush: [String: Any]?
-    private var cachedPushAction: [String: Any]?
 
     // Background push data state, used by KlaviyoFlutterSdkPlugin+BackgroundPushData.swift.
     var backgroundChannel: FlutterMethodChannel?
@@ -285,9 +283,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
 
             guard !token.isEmpty else {
-                if #available(iOS 14.0, *) {
-                    Logger.klaviyoFlutterSDK.warning("Attempted to set empty push token")
-                }
+                Logger.klaviyoFlutterSDK.warning("Attempted to set empty push token")
                 result(FlutterError(
                     code: "INVALID_TOKEN",
                     message: "Push token cannot be empty",
@@ -620,10 +616,6 @@ extension KlaviyoFlutterSdkPlugin: FlutterStreamHandler {
             events(cachedSilentPush)
             self.cachedSilentPush = nil
         }
-        if let cachedPushAction {
-            events(cachedPushAction)
-            self.cachedPushAction = nil
-        }
     }
 }
 
@@ -691,9 +683,7 @@ extension KlaviyoFlutterSdkPlugin {
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         let tokenString = deviceToken.map { String(format: "%02x", $0) }.joined()
-        if #available(iOS 14.0, *) {
-            Logger.klaviyoFlutterSDK.info("APNs token received")
-        }
+        Logger.klaviyoFlutterSDK.info("APNs token received")
 
         // Respect `klaviyo_automatic_push_token_forwarding` in Info.plist when explicitly set:
         // unset -> no other path is active, this plugin forwards (today's default, unchanged).
@@ -716,9 +706,7 @@ extension KlaviyoFlutterSdkPlugin {
         if let eventSink {
             eventSink(eventData)
         } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push token event.")
-            }
+            Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push token event.")
             cachedToken = eventData
         }
     }
@@ -728,12 +716,10 @@ extension KlaviyoFlutterSdkPlugin {
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error
     ) {
-        if #available(iOS 14.0, *) {
-            let description = error.localizedDescription
-            Logger.klaviyoFlutterSDK.warning(
-                "Failed to register for remote notifications: \(description, privacy: .public)"
-            )
-        }
+        let description = error.localizedDescription
+        Logger.klaviyoFlutterSDK.warning(
+            "Failed to register for remote notifications: \(description, privacy: .public)"
+        )
 
         // Create error payload
         let errorData: [String: Any] = [
@@ -745,9 +731,7 @@ extension KlaviyoFlutterSdkPlugin {
         if let eventSink {
             eventSink(errorData)
         } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push token error event.")
-            }
+            Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push token error event.")
             cachedError = errorData
         }
     }
@@ -758,21 +742,12 @@ extension KlaviyoFlutterSdkPlugin {
             _ = KlaviyoSDK().handle(notificationResponse: response, withCompletionHandler: {})
         }
         if response.actionIdentifier == UNNotificationDismissActionIdentifier {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.info("Push notification dismissed")
-            }
+            Logger.klaviyoFlutterSDK.info("Push notification dismissed")
             cachedOpenedNotification = nil
-            cachedPushAction = nil
             return
         }
-        if #available(iOS 14.0, *) {
-            Logger.klaviyoFlutterSDK.info("Push notification opened")
-        }
+        Logger.klaviyoFlutterSDK.info("Push notification opened")
 
-        // Each notification interaction supersedes any push action still cached
-        // for a not-yet-ready Flutter listener, including when this interaction
-        // produces no push-action payload (e.g. a deep-link body tap).
-        cachedPushAction = nil
         let pushAction = pushActionPayload(for: response, userInfo: userInfo)
 
         // 1. Prepare Payload, with the tapped button or web URL under `action`
@@ -793,16 +768,8 @@ extension KlaviyoFlutterSdkPlugin {
         if let eventSink = eventSink, !waitingForUI {
             eventSink(eventPayload)
         } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching notification open event.")
-            }
+            Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching notification open event.")
             cachedOpenedNotification = eventPayload
-        }
-
-        // 3. Surface the open_url action / action-button tap as a typed push action
-        // event, in parallel with the raw opened-notification event above.
-        if let pushAction {
-            forwardPushAction(pushAction)
         }
     }
 
@@ -843,21 +810,17 @@ extension KlaviyoFlutterSdkPlugin {
                   let button = buttons.first(where: {
                       $0["id"] as? String == actionIdentifier
                   }) else {
-                if #available(iOS 14.0, *) {
-                    Logger.klaviyoFlutterSDK.warning(
-                        "No action button matches identifier '\(actionIdentifier)'; dropping tap."
-                    )
-                }
+                Logger.klaviyoFlutterSDK.warning(
+                    "No action button matches identifier '\(actionIdentifier)'; dropping tap."
+                )
                 return nil
             }
-            // Dart's KlaviyoPushAction.fromMap requires `action`, so drop
-            // incomplete taps here with a log rather than silently downstream.
+            // Dart's KlaviyoPushOpened.fromMap needs `action` to build the
+            // button, so drop incomplete taps here with a log.
             guard let action = button["action"] as? String else {
-                if #available(iOS 14.0, *) {
-                    Logger.klaviyoFlutterSDK.warning(
-                        "Action button '\(actionIdentifier)' has no action type; dropping tap."
-                    )
-                }
+                Logger.klaviyoFlutterSDK.warning(
+                    "Action button '\(actionIdentifier)' has no action type; dropping tap."
+                )
                 return nil
             }
             var data: [String: Any] = ["id": actionIdentifier, "action": action]
@@ -876,18 +839,6 @@ extension KlaviyoFlutterSdkPlugin {
         return eventPayload
     }
 
-    /// Sends a push-action event to Flutter, or caches it until Flutter listens.
-    private func forwardPushAction(_ eventPayload: [String: Any]) {
-        if let eventSink, !waitingForUI {
-            eventSink(eventPayload)
-        } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push action event.")
-            }
-            cachedPushAction = eventPayload
-        }
-    }
-
     /// Routes Klaviyo push data by app state, like `handleSilentPush(userInfo:fetchCompletionHandler:)`,
     /// but cannot delay the system completion handler, so iOS may suspend the app before the
     /// Dart background handler finishes.
@@ -897,9 +848,7 @@ extension KlaviyoFlutterSdkPlugin {
     }
 
     func emitPushDataToStream(userInfo: [AnyHashable: Any]) {
-        if #available(iOS 14.0, *) {
-            Logger.klaviyoFlutterSDK.info("Push data received")
-        }
+        Logger.klaviyoFlutterSDK.info("Push data received")
 
         // Prepare payload
         let eventPayload: [String: Any] = [
@@ -911,9 +860,7 @@ extension KlaviyoFlutterSdkPlugin {
         if let eventSink = eventSink, !waitingForUI {
             eventSink(eventPayload)
         } else {
-            if #available(iOS 14.0, *) {
-                Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push data event.")
-            }
+            Logger.klaviyoFlutterSDK.notice("Flutter not ready. Caching push data event.")
             cachedSilentPush = eventPayload
         }
     }
@@ -1323,9 +1270,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
         }
         #else
-        if #available(iOS 14.0, *) {
-            Logger.klaviyoFlutterSDK.warning("Form lifecycle events not available: forms module not included")
-        }
+        Logger.klaviyoFlutterSDK.warning("Form lifecycle events not available: forms module not included")
         #endif
     }
 }
