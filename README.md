@@ -118,7 +118,7 @@ The sections below cover required native configuration for push notification han
 
 With SwiftPM on (see [Installation](#installation)), `flutter build ios` or `flutter run` resolves the plugin and the native Klaviyo SDK. You don't need `pod install`.
 
-Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`.
+Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`. Mobile Inbox is the exception: it is linked only when `KLAVIYO_INCLUDE_INBOX=true` is set for the build (see [Mobile Inbox](#mobile-inbox)).
 
 **CocoaPods:** with SwiftPM off, add Klaviyo's CocoaPods source to the top of `ios/Podfile`, then install the pods. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 are served from the `klaviyo-swift-sdk` repository instead, until the May 2027 release:
 
@@ -777,7 +777,7 @@ Rich push and [badge counts](#badge-count-ios-only) on iOS need a notification s
 
 1. In Xcode, open `ios/Runner.xcworkspace` and choose **File → New → Target… → Notification Service Extension**. Set its minimum deployment target to the same iOS version as the Runner target.
 2. Choose **File → Add Package Dependencies…**, enter `https://github.com/klaviyo/klaviyo-swift-sdk`, and set the dependency rule to **Up to Next Minor Version** from the same version as the plugin's native iOS SDK (see the plugin's [`Package.swift`](ios/klaviyo_flutter_sdk/Package.swift)). Xcode resolves one version of `klaviyo-swift-sdk` for the whole app, so the rule must allow the version the plugin needs.
-3. When Xcode asks which products to add, add **`KlaviyoSwiftExtension`** to the notification service extension target only. Don't add it to Runner.
+3. When Xcode asks which products to add, add **`KlaviyoSwiftExtension`** to the notification service extension target only. Don't add it to Runner. If you use [Mobile Inbox](#mobile-inbox), also add **`KlaviyoInboxExtension`** to the extension target.
 4. Replace the generated `NotificationService.swift` with the Klaviyo implementation from the [iOS SDK Rich Push guide](https://github.com/klaviyo/klaviyo-swift-sdk#rich-push-images--videos). It imports `KlaviyoSwiftExtension` and calls `KlaviyoExtensionSDK.handleNotificationServiceDidReceivedRequest`. The example app's [`NotificationService.swift`](example/ios/NotificationServiceExtension/NotificationService.swift) is a working copy. If you reuse the example, omit the `storeCustomValues` call and helper; they exist only to display push data in the test app.
 5. For badge counts, add the same App Group to Runner and the extension, as described in the [badge count documentation](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#badge-count).
 
@@ -791,6 +791,8 @@ target 'NotificationServiceExtension' do
   pod 'KlaviyoSwiftExtension', 'X.Y.Z' # the exact KlaviyoSwift version from the plugin's podspec
 end
 ```
+
+If you use [Mobile Inbox](#mobile-inbox), also add `pod 'KlaviyoInboxExtension'` with the same version to this target.
 
 Steps 4 and 5 are the same.
 
@@ -1156,7 +1158,7 @@ setup in the README from each native Klaviyo SDK:
 
 ### Module Configuration
 
-Mobile Inbox is **not** included by default on Android or CocoaPods, so those need to opt in:
+Mobile Inbox is off by default. Turn it on for each platform your app ships on.
 
 **Android** — add to `android/gradle.properties`:
 
@@ -1164,21 +1166,49 @@ Mobile Inbox is **not** included by default on Android or CocoaPods, so those ne
 klaviyoIncludeInbox=true
 ```
 
-**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
+**iOS** — the switch is `KLAVIYO_INCLUDE_INBOX`, for both CocoaPods and Swift Package Manager. Follow the steps for the one your app uses.
 
-```ruby
-ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
-```
+#### iOS with CocoaPods
 
-**iOS (Swift Package Manager)** — no flag is needed. The plugin's Swift package always links `KlaviyoInbox`. Linking it does not capture anything: capture only happens once you add `KlaviyoInboxExtension` to your Notification Service Extension, as described in [Setup](#setup).
+1. Add this line at the top of `ios/Podfile`, before `flutter_install_all_ios_pods`:
 
-Without the module, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
+   ```ruby
+   ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
+   ```
+
+2. Add the `KlaviyoInboxExtension` pod to your Notification Service Extension target (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Use the exact `KlaviyoSwift` version from the plugin's [podspec](ios/klaviyo_flutter_sdk.podspec):
+
+   ```ruby
+   target 'NotificationServiceExtension' do
+     use_frameworks!
+     pod 'KlaviyoSwiftExtension', 'X.Y.Z'
+     pod 'KlaviyoInboxExtension', 'X.Y.Z' # the exact KlaviyoSwift version from the plugin's podspec
+   end
+   ```
+
+3. Run `pod install` in `ios/`.
+
+#### iOS with Swift Package Manager
+
+1. Set `KLAVIYO_INCLUDE_INBOX=true` in the environment of every iOS build. Swift Package Manager reads it when it loads the plugin's package.
+   - From the command line: `KLAVIYO_INCLUDE_INBOX=true flutter run` or `KLAVIYO_INCLUDE_INBOX=true flutter build ios`. You can also export it in your shell profile.
+   - In CI: set it as an environment variable on the iOS build job.
+   - From the Xcode app: Xcode doesn't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_INBOX true`, then quit and reopen Xcode. The setting lasts until you restart your Mac.
+2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting.
+3. In Xcode, add the `KlaviyoInboxExtension` product from `klaviyo-swift-sdk` to your Notification Service Extension target, the same way you added `KlaviyoSwiftExtension` (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Don't add it to Runner.
+
+#### Without the switch
+
+If the switch is off, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
 
 ### Setup
 
-Beyond the module configuration above, the only remaining step is on iOS, where capture runs in your Notification Service Extension. Android needs nothing further: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
+Android needs nothing beyond the module configuration above: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
 
-**iOS** — Set up the Notification Service Extension and App Group as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox), then add the `KlaviyoInboxExtension` product (Swift Package Manager) or pod (CocoaPods) to your extension target and capture each push before your other work:
+On iOS, capture runs in your Notification Service Extension. These steps are the same for CocoaPods and Swift Package Manager:
+
+1. Add the same App Group to Runner and the extension, as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox). Inbox storage lives in the App Group.
+2. Call capture for each push, before your other work.
 
 The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
 
