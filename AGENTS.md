@@ -51,7 +51,7 @@ Push/form events flow back via `EventChannel` streams.
 - `android/src/main/kotlin/com/klaviyo/klaviyo_flutter_sdk/KlaviyoFlutterSdkPlugin.kt` — `FlutterPlugin` wrapping klaviyo-android-sdk
 
 Native SDK versions are pinned in two places — keep them in sync when bumping:
-- **iOS**: `ios/klaviyo_flutter_sdk.podspec` — `KlaviyoSwift ~> X.Y.Z`
+- **iOS**: `ios/klaviyo_flutter_sdk.podspec` — `KlaviyoSwift X.Y.Z` (exact pin)
 - **Android**: `android/build.gradle.kts` — `klaviyoSdkVersion = "X.Y.Z"`
 
 Optional features controlled by host app build properties:
