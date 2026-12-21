@@ -1634,9 +1634,10 @@ extension KlaviyoFlutterSdkPlugin {
     static func inboxUnavailableError() -> FlutterError {
         FlutterError(
             code: "INBOX_UNAVAILABLE",
-            message: "Mobile Inbox requires the inbox module. " +
+            message: "Mobile Inbox isn't in this build. Did you mean to include it? " +
                 "Set KLAVIYO_INCLUDE_INBOX=true in your Podfile (CocoaPods) " +
-                "or in the build environment (Swift Package Manager).",
+                "or in the build environment (Swift Package Manager), " +
+                "then run flutter clean and rebuild.",
             details: nil
         )
     }

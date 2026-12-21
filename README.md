@@ -1193,7 +1193,8 @@ klaviyoIncludeInbox=true
 1. Set `KLAVIYO_INCLUDE_INBOX=true` in the environment of every iOS build. Swift Package Manager reads it when it loads the plugin's package.
    - From the command line: `KLAVIYO_INCLUDE_INBOX=true flutter run` or `KLAVIYO_INCLUDE_INBOX=true flutter build ios`. You can also export it in your shell profile.
    - In CI: set it as an environment variable on the iOS build job.
-   - From the Xcode app: Xcode doesn't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_INBOX true`, then quit and reopen Xcode. The setting lasts until you restart your Mac.
+   - From an app opened from the Dock or Finder, such as Xcode (including Product > Archive), VS Code or Android Studio: these apps don't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_INBOX true`, then quit and reopen the app. The setting lasts until you restart your Mac. Opening the app from a terminal that has the variable set also works.
+   - If the variable is missing from a build, that build leaves Mobile Inbox out without a build warning. Inbox calls then fail with `KlaviyoInboxErrorReason.unavailable`, and the error message tells you to set the switch.
 2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting.
 3. In Xcode, add the `KlaviyoInboxExtension` product from `klaviyo-swift-sdk` to your Notification Service Extension target, the same way you added `KlaviyoSwiftExtension` (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Don't add it to Runner.
 
