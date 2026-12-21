@@ -8,8 +8,22 @@ import 'inbox_api.dart';
 /// The inbox call a fetching change is waiting on.
 enum _Fetch { refresh, nextPage, filters }
 
+/// Which message types the Inbox tab reads and changes.
+enum InboxTypesSelection {
+  all(null),
+  push({InboxMessageType.push}),
+  unknown({InboxMessageType.unknown});
+
+  const InboxTypesSelection(this.types);
+
+  /// The set passed to the SDK. Null means every type.
+  final Set<InboxMessageType>? types;
+}
+
 /// Drives the Inbox tab from the public Flutter SDK API: `fetchInboxPage`,
-/// `fetchInboxUnreadCount`, `updateInboxMessageState` and `inboxChanged`.
+/// `fetchInboxUnreadCount`, `updateInboxMessageState`,
+/// `updateInboxMessageStates`, `updateInboxMessageStatesByIds`, `clearInbox`,
+/// `trackInboxMessageClick` and `inboxChanged`.
 ///
 /// It never reads the native store directly, and it never opens a deep link or
 /// runs a message action: this is a validation screen, not a customer inbox.
@@ -31,6 +45,8 @@ class InboxController extends ChangeNotifier {
 
   InboxReadFilter _readFilter = InboxReadFilter.all;
   InboxArchiveFilter _archiveFilter = InboxArchiveFilter.active;
+  InboxTypesSelection _typesSelection = InboxTypesSelection.all;
+  final Set<String> _selectedIds = {};
   int _pageSize = defaultPageSize;
   String? _nextCursor;
   bool _hasLoaded = false;
@@ -42,6 +58,7 @@ class InboxController extends ChangeNotifier {
   bool _refreshAgain = false;
   bool _disposed = false;
   String? _errorMessage;
+  bool _isUnavailable = false;
   String? _stateNotice;
   int _unreadCount = 0;
   int _changeSignalCount = 0;
@@ -51,6 +68,7 @@ class InboxController extends ChangeNotifier {
   /// can be ignored.
   int _latestFetch = 0;
   int _latestStateRequest = 0;
+  int _latestCountFetch = 0;
 
   List<InboxMessage> get messages => _pages.expand((page) => page).toList();
 
@@ -59,6 +77,11 @@ class InboxController extends ChangeNotifier {
   InboxReadFilter get readFilter => _readFilter;
 
   InboxArchiveFilter get archiveFilter => _archiveFilter;
+
+  InboxTypesSelection get typesSelection => _typesSelection;
+
+  /// IDs of the messages ticked for a bulk change by ID.
+  Set<String> get selectedIds => Set.unmodifiable(_selectedIds);
 
   int get pageSize => _pageSize;
 
@@ -69,6 +92,9 @@ class InboxController extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
 
   String? get errorMessage => _errorMessage;
+
+  /// The last read failed because the native Inbox module is not in this build.
+  bool get isUnavailable => _isUnavailable;
 
   String? get stateNotice => _stateNotice;
 
@@ -154,6 +180,14 @@ class InboxController extends ChangeNotifier {
     return _fetchFirstPage();
   }
 
+  /// Changes which message types are read and changed, then reads the first
+  /// page again.
+  Future<void> setTypesSelection(InboxTypesSelection selection) {
+    if (selection == _typesSelection) return Future<void>.value();
+    _typesSelection = selection;
+    return Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
+  }
+
   /// Changes the page size, then reads the first page again.
   Future<void> setPageSize(int size) {
     final clamped = size.clamp(minPageSize, maxPageSize);
@@ -182,6 +216,87 @@ class InboxController extends ChangeNotifier {
     await Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
   }
 
+  /// Records a click on a message, or on its action [actionId], and reports
+  /// whether the SDK queued it.
+  Future<void> trackClick(String id, {String? actionId}) async {
+    final target = actionId == null ? 'message $id' : 'action $actionId of $id';
+    await _runWithNotice(() async {
+      final queued = await _api.trackMessageClick(id, actionId: actionId);
+      return queued
+          ? 'Click on $target queued.'
+          : 'Click on $target was not queued: this device has no such '
+              'message or action.';
+    });
+  }
+
+  /// Puts every message matching the read and archive filters, and the types
+  /// selection, into [state], then re-reads.
+  Future<void> setStatesWhere(
+    InboxMessageStateChange state,
+    InboxReadFilter read,
+    InboxArchiveFilter archive,
+  ) async {
+    final filter =
+        InboxFilter.where(read, archive, types: _typesSelection.types);
+    await _runWithNotice(
+      () async {
+        final count = await _api.updateMessageStates(state, filter);
+        return '${state.name}: $count changed (types ${_typesSelection.name}).';
+      },
+      refetch: true,
+    );
+  }
+
+  /// Puts the ticked messages into [state], then clears the selection and
+  /// re-reads.
+  Future<void> setSelectedStates(InboxMessageStateChange state) async {
+    final ids = _selectedIds.toList();
+    await _runWithNotice(
+      () async {
+        final count = await _api.updateMessageStatesByIds(state, ids);
+        _selectedIds.clear();
+        return '${state.name}: $count of ${ids.length} selected changed.';
+      },
+      refetch: true,
+    );
+  }
+
+  /// Removes every message of the types selection, then re-reads.
+  Future<void> clearAll() async {
+    await _runWithNotice(
+      () async {
+        final count = await _api.clearInbox(types: _typesSelection.types);
+        _selectedIds.clear();
+        return 'Cleared $count ${count == 1 ? 'message' : 'messages'} '
+            '(types ${_typesSelection.name}).';
+      },
+      refetch: true,
+    );
+  }
+
+  /// Ticks or unticks a message for a bulk change by ID.
+  void toggleSelected(String id) {
+    if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    notifyListeners();
+  }
+
+  Future<void> _runWithNotice(
+    Future<String> Function() action, {
+    bool refetch = false,
+  }) async {
+    final request = ++_latestStateRequest;
+    String notice;
+    try {
+      notice = await action();
+    } catch (error) {
+      notice = 'Failed: ${describe(error)}';
+    }
+    if (request != _latestStateRequest || _disposed) return;
+    _stateNotice = notice;
+    notifyListeners();
+    if (refetch) await Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
+  }
+
   /// A failed state change is shown where successful ones are.
   Future<void> showStateNotice(String notice) async {
     _stateNotice = notice;
@@ -207,17 +322,23 @@ class InboxController extends ChangeNotifier {
         cursor: cursor,
         readFilter: _readFilter,
         archiveFilter: _archiveFilter,
+        types: _typesSelection.types,
       );
       if (request != _latestFetch) return;
       _pages = replacing ? [page.messages] : [..._pages, page.messages];
       _nextCursor = page.nextCursor;
       _hasLoaded = true;
+      _isUnavailable = false;
+      final loaded = {for (final message in messages) message.id};
+      _selectedIds.retainWhere(loaded.contains);
     } catch (error) {
       if (request != _latestFetch) return;
       // Attempted, so the screen shows the failure rather than a spinner that
       // never ends. A later refresh can still succeed.
       _hasLoaded = true;
       _errorMessage = describe(error);
+      _isUnavailable = error is KlaviyoInboxException &&
+          error.reason == KlaviyoInboxErrorReason.unavailable;
       // An invalid cursor cannot be retried: the walk has to start over.
       if (error is KlaviyoInboxException &&
           error.reason == KlaviyoInboxErrorReason.invalidCursor) {
@@ -238,9 +359,10 @@ class InboxController extends ChangeNotifier {
   }
 
   Future<void> _fetchUnreadCount() async {
+    final request = ++_latestCountFetch;
     try {
-      final count = await _api.fetchUnreadCount();
-      if (count == _unreadCount) return;
+      final count = await _api.fetchUnreadCount(types: _typesSelection.types);
+      if (request != _latestCountFetch || count == _unreadCount) return;
       _unreadCount = count;
       notifyListeners();
     } on KlaviyoException {

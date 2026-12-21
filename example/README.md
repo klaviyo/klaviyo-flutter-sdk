@@ -47,7 +47,7 @@ Open **Profile** and use its **API Key** field to configure your account:
 - **Register for Forms**: Enable in-app forms that will show automatically based on Klaviyo targeting
 
 ### 📥 Mobile Inbox
-- **Inbox tab**: Page through the pushes this device has captured, filter by read and archive state, and mark messages read or archived
+- **Inbox tab**: Page through the pushes this device has captured, filter by read, archive state and message type, mark messages read or archived (one, by filter, or by ticked IDs), record message and action clicks, and clear the inbox
 
 ### ⚙️ Configuration
 For logging controls, see [SDK Logging](../README.md#sdk-logging). SDK integrations use `setLoggingEnabled(bool)`.
@@ -155,6 +155,14 @@ The Inbox tab reads pushes that the native SDK captured on this device. Capture 
 3. Build with `xcodebuild` or a signed build, not `flutter build ios --no-codesign`. An unsigned build embeds no entitlements, so the app has no App Group and every Inbox call fails with a storage error.
 
 4. Send a push with `mutable-content: 1` and a `_k` object carrying `tm` and `c`. It then appears in the Inbox tab.
+
+### What the tab exercises
+
+- Tap a message to record a click; each action in its details has a button that records a click with that action's ID. The result shows in the notice banner.
+- The Types buttons (All, Push, Unknown) apply to reads, the unread badge, bulk changes and Clear all.
+- The more menu (top right) marks all unread read, archives all, unarchives all, or clears the inbox after a confirmation. Each shows how many messages changed.
+- Tick messages with the checkboxes, then use **Mark selected read** to change them by ID.
+- If the native Inbox module is missing from the build, the tab explains how to enable it instead of showing the raw error.
 
 ## Push Notification Testing
 

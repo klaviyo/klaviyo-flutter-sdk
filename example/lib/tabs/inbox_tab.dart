@@ -7,11 +7,14 @@ import '../inbox/inbox_formatting.dart';
 import '../widgets/test_id.dart';
 
 /// Exercises the SDK's public Mobile Inbox API: `fetchInboxPage` with a page
-/// size and cursor, `fetchInboxUnreadCount`, `updateInboxMessageState` for read,
-/// unread, archive and unarchive, and the `inboxChanged` stream.
+/// size, cursor and types, `fetchInboxUnreadCount`, `updateInboxMessageState`
+/// for read, unread, archive and unarchive, `trackInboxMessageClick`, the bulk
+/// `updateInboxMessageStates`, `updateInboxMessageStatesByIds` and `clearInbox`,
+/// and the `inboxChanged` stream.
 ///
 /// This is a validation screen, not a customer inbox: it never opens deep links
-/// or runs message actions.
+/// or runs message actions. Tapping a message or an action only records the
+/// click.
 class InboxTab extends StatefulWidget {
   const InboxTab({super.key, this.api});
 
@@ -91,6 +94,7 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
               ],
             ),
           ),
+          _moreMenu(context),
           TestId(
             'inbox_refresh_button',
             merge: false,
@@ -112,7 +116,11 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
             _summaryCard(context),
             _filters(context),
             if (_controller.stateNotice != null) _stateNotice(context),
-            if (_controller.errorMessage != null) _error(context),
+            if (_controller.isUnavailable)
+              _unavailable(context)
+            else if (_controller.errorMessage != null)
+              _error(context),
+            if (_controller.selectedIds.isNotEmpty) _selectionBar(context),
             ..._messageList(context),
             _footer(context),
           ],
@@ -234,7 +242,8 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
                 context,
                 'Filters',
                 'read ${_controller.readFilter.name}, '
-                    'archive ${_controller.archiveFilter.name}',
+                    'archive ${_controller.archiveFilter.name}, '
+                    'types ${_controller.typesSelection.name}',
                 'inbox_filters_text',
               ),
             ],
@@ -292,6 +301,25 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
             tag: (name) => 'inbox_archive_filter_$name',
             onSelect: _controller.setArchiveFilter,
           ),
+          _filterRow<InboxTypesSelection>(
+            context,
+            label: 'Types',
+            options: InboxTypesSelection.values,
+            selected: _controller.typesSelection,
+            name: (option) => option.name,
+            tag: (name) => 'inbox_types_${name}_button',
+            onSelect: _controller.setTypesSelection,
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TestId(
+              'inbox_types_value',
+              child: Text(
+                'Types: ${_controller.typesSelection.name}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -341,7 +369,137 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
     );
   }
 
+  // MARK: Bulk changes
+
+  Widget _moreMenu(BuildContext context) {
+    return TestId(
+      'inbox_more_menu',
+      merge: false,
+      child: PopupMenuButton<_BulkAction>(
+        tooltip: 'More inbox actions',
+        onSelected: _runBulkAction,
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: _BulkAction.markAllRead,
+            child: TestId(
+              'inbox_mark_all_read_button',
+              child: const Text('Mark all read'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _BulkAction.archiveAll,
+            child: TestId(
+              'inbox_archive_all_button',
+              child: const Text('Archive all'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _BulkAction.unarchiveAll,
+            child: TestId(
+              'inbox_unarchive_all_button',
+              child: const Text('Unarchive all'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _BulkAction.clearAll,
+            child: TestId(
+              'inbox_clear_all_button',
+              child: const Text('Clear all'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runBulkAction(_BulkAction action) {
+    switch (action) {
+      case _BulkAction.markAllRead:
+        return _controller.setStatesWhere(
+          InboxMessageStateChange.read,
+          InboxReadFilter.unread,
+          InboxArchiveFilter.all,
+        );
+      case _BulkAction.archiveAll:
+        return _controller.setStatesWhere(
+          InboxMessageStateChange.archived,
+          InboxReadFilter.all,
+          InboxArchiveFilter.active,
+        );
+      case _BulkAction.unarchiveAll:
+        return _controller.setStatesWhere(
+          InboxMessageStateChange.unarchived,
+          InboxReadFilter.all,
+          InboxArchiveFilter.archived,
+        );
+      case _BulkAction.clearAll:
+        return _confirmClearAll();
+    }
+  }
+
+  Future<void> _confirmClearAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear the inbox?'),
+        content: Text(
+          'Removes every ${_controller.typesSelection.name} message '
+          'from this device.',
+        ),
+        actions: [
+          TestId(
+            'inbox_clear_all_cancel_button',
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+          ),
+          TestId(
+            'inbox_clear_all_confirm_button',
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Clear'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await _controller.clearAll();
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final count = _controller.selectedIds.length;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: TestId(
+        'inbox_mark_selected_read_button',
+        child: FilledButton(
+          onPressed: () =>
+              _controller.setSelectedStates(InboxMessageStateChange.read),
+          child: Text('Mark $count selected read'),
+        ),
+      ),
+    );
+  }
+
   // MARK: Notices
+
+  Widget _unavailable(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: TestId(
+        'inbox_unavailable_text',
+        child: Text(
+          'Inbox not included in this build. The native inbox module is not '
+          'linked into this app. On iOS, set KLAVIYO_INCLUDE_INBOX=true '
+          '(an environment variable in ios/Podfile for CocoaPods, or in the '
+          'build environment for Swift Package Manager). On Android, set '
+          'klaviyoIncludeInbox=true in gradle.properties. Then rebuild.',
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      ),
+    );
+  }
 
   Widget _stateNotice(BuildContext context) {
     return Container(
@@ -382,6 +540,7 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
         ),
       ];
     }
+    if (_controller.isUnavailable) return const [];
     if (_controller.isEmpty) {
       return [
         Padding(
@@ -438,109 +597,123 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
     return TestId(
       'inbox_message_${message.id}',
       merge: false,
-      child: Container(
-        color: message.state.isArchived
-            ? const Color(0xFFFBDADA)
-            : isRead
-                ? theme.colorScheme.surfaceContainerHigh
-                : theme.colorScheme.surface,
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 5, right: 8),
-                  child: CircleAvatar(
-                    radius: 4,
-                    backgroundColor: isRead ? Colors.transparent : Colors.blue,
+      child: GestureDetector(
+        onTap: () => _controller.trackClick(message.id),
+        child: Container(
+          color: message.state.isArchived
+              ? const Color(0xFFFBDADA)
+              : isRead
+                  ? theme.colorScheme.surfaceContainerHigh
+                  : theme.colorScheme.surface,
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TestId(
+                    'inbox_select_toggle_${message.id}',
+                    child: Checkbox(
+                      value: _controller.selectedIds.contains(message.id),
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (_) => _controller.toggleSelected(message.id),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        message.title ?? message.body ?? '(no title)',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight:
-                              isRead ? FontWeight.normal : FontWeight.bold,
-                        ),
-                      ),
-                      if (message.title != null && message.body != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5, right: 8),
+                    child: CircleAvatar(
+                      radius: 4,
+                      backgroundColor:
+                          isRead ? Colors.transparent : Colors.blue,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          message.body!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium,
+                          message.title ?? message.body ?? '(no title)',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight:
+                                isRead ? FontWeight.normal : FontWeight.bold,
+                          ),
                         ),
-                      Text(
-                        InboxFormatting.sortTime(message),
-                        style: theme.textTheme.bodySmall,
+                        if (message.title != null && message.body != null)
+                          Text(
+                            message.body!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        Text(
+                          InboxFormatting.sortTime(message),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  TestId(
+                    'inbox_read_toggle_${message.id}',
+                    child: TextButton.icon(
+                      onPressed: () => _controller.setMessageState(
+                        message.id,
+                        isRead
+                            ? InboxMessageStateChange.unread
+                            : InboxMessageStateChange.read,
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                TestId(
-                  'inbox_read_toggle_${message.id}',
-                  child: TextButton.icon(
-                    onPressed: () => _controller.setMessageState(
-                      message.id,
-                      isRead
-                          ? InboxMessageStateChange.unread
-                          : InboxMessageStateChange.read,
-                    ),
-                    icon: Icon(
-                      isRead ? Icons.mark_email_unread : Icons.mark_email_read,
-                      size: 18,
-                    ),
-                    label: Text(isRead ? 'Mark unread' : 'Mark read'),
-                  ),
-                ),
-                TestId(
-                  'inbox_archive_toggle_${message.id}',
-                  child: TextButton.icon(
-                    onPressed: () => _controller.setMessageState(
-                      message.id,
-                      message.state.isArchived
-                          ? InboxMessageStateChange.unarchived
-                          : InboxMessageStateChange.archived,
-                    ),
-                    icon: Icon(
-                      message.state.isArchived
-                          ? Icons.unarchive
-                          : Icons.archive,
-                      size: 18,
-                    ),
-                    label: Text(
-                      message.state.isArchived ? 'Unarchive' : 'Archive',
+                      icon: Icon(
+                        isRead
+                            ? Icons.mark_email_unread
+                            : Icons.mark_email_read,
+                        size: 18,
+                      ),
+                      label: Text(isRead ? 'Mark unread' : 'Mark read'),
                     ),
                   ),
-                ),
-                const Spacer(),
-                TestId(
-                  'inbox_details_button_${message.id}',
-                  child: TextButton(
-                    onPressed: () => setState(() {
-                      if (expanded) {
-                        _expandedDetails.remove(message.id);
-                      } else {
-                        _expandedDetails.add(message.id);
-                      }
-                    }),
-                    child: Text(expanded ? 'Hide details' : 'Details'),
+                  TestId(
+                    'inbox_archive_toggle_${message.id}',
+                    child: TextButton.icon(
+                      onPressed: () => _controller.setMessageState(
+                        message.id,
+                        message.state.isArchived
+                            ? InboxMessageStateChange.unarchived
+                            : InboxMessageStateChange.archived,
+                      ),
+                      icon: Icon(
+                        message.state.isArchived
+                            ? Icons.unarchive
+                            : Icons.archive,
+                        size: 18,
+                      ),
+                      label: Text(
+                        message.state.isArchived ? 'Unarchive' : 'Archive',
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            if (expanded) _details(context, message),
-          ],
+                  const Spacer(),
+                  TestId(
+                    'inbox_details_button_${message.id}',
+                    child: TextButton(
+                      onPressed: () => setState(() {
+                        if (expanded) {
+                          _expandedDetails.remove(message.id);
+                        } else {
+                          _expandedDetails.add(message.id);
+                        }
+                      }),
+                      child: Text(expanded ? 'Hide details' : 'Details'),
+                    ),
+                  ),
+                ],
+              ),
+              if (expanded) _details(context, message),
+            ],
+          ),
         ),
       ),
     );
@@ -604,6 +777,23 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
             ],
             for (final entry in InboxFormatting.attribution(message))
               _detailLine(context, 'attribution.${entry.key}', entry.value),
+            if (content is PushContent)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final action in content.actions)
+                    TestId(
+                      'inbox_action_${action.id}',
+                      child: OutlinedButton(
+                        onPressed: () => _controller.trackClick(
+                          message.id,
+                          actionId: action.id,
+                        ),
+                        child: Text('Click: ${action.label}'),
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
@@ -715,3 +905,6 @@ class _InboxTabState extends State<InboxTab> with WidgetsBindingObserver {
   static String noun(int count, String singular) =>
       count == 1 ? singular : '${singular}s';
 }
+
+/// An entry in the app bar's more menu.
+enum _BulkAction { markAllRead, archiveAll, unarchiveAll, clearAll }
