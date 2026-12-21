@@ -230,7 +230,7 @@ SWIFT_PACKAGE_URL="https://github.com/klaviyo/klaviyo-swift-sdk"
 # The reference is the one the Klaviyo* XCSwiftPackageProductDependency entries point at,
 # as an XCRemoteSwiftPackageReference or an XCLocalSwiftPackageReference.
 # Usage: pbxproj_tool check|show FILE
-#        pbxproj_tool set FILE remote KIND VALUE   (KIND = branch | revision | upToNextMinorVersion)
+#        pbxproj_tool set FILE remote KIND VALUE   (KIND = branch | revision | exactVersion)
 #        pbxproj_tool set FILE local RELATIVE_PATH
 # shellcheck disable=SC2016
 PBXPROJ_TOOL='
@@ -257,7 +257,7 @@ if ($form eq "local") {
     $body = "\t\t\tisa = $newisa;\n\t\t\trelativePath = " . pbx_value($a1) . ";\n";
 } else {
     ($newisa, $name) = ("XCRemoteSwiftPackageReference", "klaviyo-swift-sdk");
-    my $key = $a1 eq "upToNextMinorVersion" ? "minimumVersion" : $a1;
+    my $key = $a1 eq "exactVersion" ? "version" : $a1;
     my %req = (kind => $a1, $key => pbx_value($a2));
     $body = "\t\t\tisa = $newisa;\n\t\t\trepositoryURL = \"https://github.com/klaviyo/klaviyo-swift-sdk\";\n\t\t\trequirement = {\n"
         . join("", map { "\t\t\t\t$_ = $req{$_};\n" } sort keys %req) . "\t\t\t};\n";
@@ -341,8 +341,8 @@ configure_ios_version() {
         fi
     done
     set_ios_sources "url: \"$SWIFT_PACKAGE_URL\",
-            .upToNextMinor(from: \"$version\")" remote upToNextMinorVersion "$version" || return 1
-    update_podspec_versions "~> $version"
+            exact: \"$version\"" remote exactVersion "$version" || return 1
+    update_podspec_versions "$version"
     success "iOS SDK → published version $version"
 }
 
