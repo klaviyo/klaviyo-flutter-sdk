@@ -260,13 +260,31 @@ internal object InboxBridge {
     /**
      * Bridges the native `InboxResult` shape onto [InboxBridgeResult], mapping
      * each documented native failure onto its Dart-facing code.
+     *
+     * `KlaviyoInbox` throws `MissingKlaviyoModule` synchronously when no inbox
+     * provider is registered; that is delivered as
+     * [InboxErrorCodes.UNAVAILABLE].
      */
     private fun <N, T> deliver(
         onResult: (InboxBridgeResult<T>) -> Unit,
         transform: (N) -> T,
         call: ((InboxResult<N>) -> Unit) -> Unit,
     ) {
-        call { result ->
+        try {
+            call(resultHandler(onResult, transform))
+        } catch (e: MissingKlaviyoModule) {
+            onResult(InboxBridgeResult.Failure(InboxErrorCodes.UNAVAILABLE, UNAVAILABLE_MESSAGE))
+        }
+    }
+
+    private const val UNAVAILABLE_MESSAGE =
+        "Mobile Inbox requires the inbox module, but no inbox provider is registered."
+
+    private fun <N, T> resultHandler(
+        onResult: (InboxBridgeResult<T>) -> Unit,
+        transform: (N) -> T,
+    ): (InboxResult<N>) -> Unit =
+        { result ->
             when (result) {
                 is InboxResult.Success -> {
                     onResult(InboxBridgeResult.Success(transform(result.value)))
@@ -282,7 +300,6 @@ internal object InboxBridge {
                 }
             }
         }
-    }
 
     /**
      * Maps a native inbox failure onto the Dart-facing error code. The native

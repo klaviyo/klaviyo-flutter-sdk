@@ -1,5 +1,6 @@
 package com.klaviyo.klaviyo_flutter_sdk
 
+import com.klaviyo.core.MissingKlaviyoModule
 import com.klaviyo.core.Registry
 import com.klaviyo.core.config.Log
 import com.klaviyo.inbox.InboxAction
@@ -686,6 +687,100 @@ class InboxBridgeEnabledTest {
         assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badRead)
         assertEquals(InboxErrorCodes.INVALID_ARGUMENTS, badArchive)
         assertTrue(seen.isEmpty())
+    }
+
+    private fun missingModule() = MissingKlaviyoModule("inbox")
+
+    @Test
+    fun `fetchPage reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every { KlaviyoInbox.fetchPage(any(), any<InboxPageCallback>()) } throws missingModule()
+
+        val code =
+            failureCode<Map<String, Any?>> { done ->
+                InboxBridge.fetchPage(20, null, null, null, null, done)
+            }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `fetchUnreadCount reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every { KlaviyoInbox.fetchUnreadCount(any(), any<InboxCountCallback>()) } throws missingModule()
+
+        val code = failureCode<Int> { done -> InboxBridge.fetchUnreadCount(null, done) }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `updateMessageState reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every {
+            KlaviyoInbox.updateMessageState(any<String>(), any(), any<InboxUpdateCallback>())
+        } throws missingModule()
+
+        val code = failureCode<Boolean> { done -> InboxBridge.updateMessageState("m1", "read", done) }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `trackMessageClick reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every {
+            KlaviyoInbox.trackMessageClick(any<String>(), any(), any(), any<InboxUpdateCallback>())
+        } throws missingModule()
+
+        val code = failureCode<Boolean> { done -> InboxBridge.trackMessageClick("m1", null, null, done) }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `updateMessageStates reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every {
+            KlaviyoInbox.updateMessageState(
+                any<InboxStateChange>(),
+                any<InboxFilter>(),
+                any<InboxCountCallback>(),
+            )
+        } throws missingModule()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStates(
+                    "read",
+                    mapOf("readFilter" to "all", "archiveFilter" to "all"),
+                    done,
+                )
+            }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `updateMessageStatesByIds reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every {
+            KlaviyoInbox.updateMessageState(
+                any<InboxStateChange>(),
+                any<List<String>>(),
+                any<InboxCountCallback>(),
+            )
+        } throws missingModule()
+
+        val code =
+            failureCode<Int> { done ->
+                InboxBridge.updateMessageStatesByIds("read", listOf("m1"), done)
+            }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
+    }
+
+    @Test
+    fun `clearAll reports INBOX_UNAVAILABLE when no provider is registered`() {
+        every { KlaviyoInbox.clearAll(any(), any<InboxClearCallback>()) } throws missingModule()
+
+        val code = failureCode<Int> { done -> InboxBridge.clearAll(null, done) }
+
+        assertEquals(InboxErrorCodes.UNAVAILABLE, code)
     }
 
     @Test
