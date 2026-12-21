@@ -28,17 +28,40 @@ class InboxFormatting {
         : '${destination.type.rawValue} $url';
   }
 
-  /// The media as `url` or `url (mime)`, or null when the message has none.
-  static String? media(InboxMessage message) {
-    final url = message.mediaUrl;
-    if (url == null || url.isEmpty) return null;
-    final type = message.mediaType;
-    return type == null || type.isEmpty ? url : '$url ($type)';
+  /// The media as `url` or `url (type)`, or null when the push has none.
+  static String? media(PushContent push) {
+    final media = push.media;
+    if (media == null || media.url.isEmpty) return null;
+    final type = media.type;
+    return type == null || type.isEmpty ? media.url : '${media.url} ($type)';
   }
 
-  /// The message's custom data, sorted by key so two reads compare by eye.
-  static List<MapEntry<String, String>> customData(InboxMessage message) {
-    final entries = message.customData.entries.toList()
+  /// The badge's four fields as `name=value` pairs, or null when the push
+  /// carried none. Only the fields that are set appear, so a platform that fills
+  /// fewer of them shows fewer.
+  static String? badge(PushContent push) {
+    final badge = push.badge;
+    if (badge == null) return null;
+    final parts = <String>[
+      if (badge.apsBadge != null) 'apsBadge=${badge.apsBadge}',
+      if (badge.config != null) 'config=${badge.config}',
+      if (badge.value != null) 'value=${badge.value}',
+      if (badge.notificationCount != null)
+        'notificationCount=${badge.notificationCount}',
+    ];
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+
+  /// The push's custom data, sorted by key so two reads compare by eye.
+  static List<MapEntry<String, String>> customData(PushContent push) =>
+      _sorted(push.customData);
+
+  /// The message's attribution, sorted by key so two reads compare by eye.
+  static List<MapEntry<String, String>> attribution(InboxMessage message) =>
+      _sorted(message.attribution);
+
+  static List<MapEntry<String, String>> _sorted(Map<String, String> map) {
+    final entries = map.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     return entries;
   }

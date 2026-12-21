@@ -555,6 +555,10 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
                     let page = try await KlaviyoSDK().mobileInbox.fetchPage(
@@ -562,7 +566,8 @@ extension KlaviyoFlutterSdkPlugin {
                             pageSize: pageSize,
                             cursor: cursor,
                             readFilter: readFilter,
-                            archiveFilter: archiveFilter
+                            archiveFilter: archiveFilter,
+                            types: types
                         )
                     )
                     result(Self.bridgeMap(for: page))
@@ -576,9 +581,14 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "fetchInboxUnreadCount":
             #if canImport(KlaviyoInbox)
+            let args = call.arguments as? [String: Any]
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.fetchUnreadCount())
+                    try await result(KlaviyoSDK().mobileInbox.fetchUnreadCount(types: types))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -600,7 +610,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -610,7 +620,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
+                    try await result(KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageId))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -636,7 +646,7 @@ extension KlaviyoFlutterSdkPlugin {
             let properties = args["properties"] as? [String: Any] ?? [:]
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.trackMessageClick(
+                    try await result(KlaviyoSDK().mobileInbox.trackMessageClick(
                         messageID: messageId,
                         actionID: actionId,
                         properties: properties
@@ -662,7 +672,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -680,12 +690,16 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
+            guard case let .success(types) = Self.inboxTypes(from: filter["types"]) else {
+                result(Self.invalidInboxTypesError(filter["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
                     // A message already in this state is not matched, so a repeat returns 0.
                     let changed = try await KlaviyoSDK().mobileInbox.setMessageState(
                         messageState,
-                        matching: InboxFilter.where(read: readFilter, archive: archiveFilter)
+                        matching: InboxFilter.where(read: readFilter, archive: archiveFilter, types: types)
                     )
                     result(changed)
                 } catch {
@@ -709,7 +723,7 @@ extension KlaviyoFlutterSdkPlugin {
                 ))
                 return
             }
-            guard let messageState = Self.inboxMessageState(from: state) else {
+            guard let messageState = Self.inboxMessageStateChange(from: state) else {
                 result(FlutterError(
                     code: "INVALID_ARGUMENTS",
                     message: "Unknown inbox message state: \(state)",
@@ -719,7 +733,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
+                    try await result(KlaviyoSDK().mobileInbox.setMessageState(messageState, for: messageIds))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -730,9 +744,14 @@ extension KlaviyoFlutterSdkPlugin {
 
         case "clearInbox":
             #if canImport(KlaviyoInbox)
+            let args = call.arguments as? [String: Any]
+            guard case let .success(types) = Self.inboxTypes(from: args?["types"]) else {
+                result(Self.invalidInboxTypesError(args?["types"]))
+                return
+            }
             Task { @MainActor in
                 do {
-                    result(try await KlaviyoSDK().mobileInbox.clearAll())
+                    try await result(KlaviyoSDK().mobileInbox.clearAll(types: types))
                 } catch {
                     result(Self.inboxError(error))
                 }
@@ -1428,8 +1447,46 @@ extension KlaviyoFlutterSdkPlugin {
         }
     }
 
-    /// Maps the Dart wire value onto the native state enum.
-    static func inboxMessageState(from wireValue: String) -> InboxMessageState? {
+    /// A `types` argument that is not a list of known type names.
+    struct InvalidInboxTypes: Error {
+        let message: String
+    }
+
+    /// Maps the Dart wire `types` value onto the native set.
+    ///
+    /// An absent or null value is `nil`, meaning every type. An empty list is an
+    /// empty set, which matches nothing. A value that is not a list of known
+    /// type names fails.
+    static func inboxTypes(from wireValue: Any?) -> Result<Set<InboxMessageType>?, InvalidInboxTypes> {
+        if wireValue == nil || wireValue is NSNull {
+            return .success(nil)
+        }
+        guard let names = wireValue as? [Any] else {
+            return .failure(InvalidInboxTypes(message: "Inbox types must be a list of strings"))
+        }
+        var types: Set<InboxMessageType> = []
+        for name in names {
+            switch name as? String {
+            case "push": types.insert(.push)
+            case "unknown": types.insert(.unknown)
+            default:
+                return .failure(InvalidInboxTypes(message: "Unknown inbox message type: \(name)"))
+            }
+        }
+        return .success(types)
+    }
+
+    /// The error for a `types` argument that `inboxTypes(from:)` rejected.
+    static func invalidInboxTypesError(_ wireValue: Any?) -> FlutterError {
+        var message = "Inbox types must be a list of strings"
+        if case let .failure(failure) = inboxTypes(from: wireValue) {
+            message = failure.message
+        }
+        return FlutterError(code: "INVALID_ARGUMENTS", message: message, details: nil)
+    }
+
+    /// Maps the Dart wire value onto the native state change.
+    static func inboxMessageStateChange(from wireValue: String) -> InboxMessageStateChange? {
         switch wireValue {
         case "read": return .read
         case "unread": return .unread
@@ -1458,7 +1515,6 @@ extension KlaviyoFlutterSdkPlugin {
     }
 
     /// Serializes a page into the normalized bridge shape.
-    /// Serializes a page into the normalized bridge shape.
     ///
     /// Only the fields the Dart model declares are emitted — never a raw APNs
     /// payload or a persistence type.
@@ -1475,28 +1531,57 @@ extension KlaviyoFlutterSdkPlugin {
             "id": message.id,
             "title": message.title,
             "body": message.body,
+            "thumbnailUrl": message.thumbnailURL?.absoluteString,
             "defaultDestination": bridgeMap(for: message.defaultDestination),
-            "mediaUrl": message.mediaURL?.absoluteString,
-            "mediaType": message.mediaType,
-            "customData": message.customData,
-            "actions": message.actions.map { action in
-                [
-                    "id": action.id,
-                    "label": action.label,
-                    "destination": bridgeMap(for: action.destination)
-                ] as [String: Any?]
-            },
             "sentAt": epochMillis(message.sentAt),
-            "receivedAt": epochMillis(message.receivedAt),
-            "collapseId": message.collapseID,
-            // The native badge is a struct; flatten it to the single integer the
-            // Dart model exposes, preferring the configured value and falling
-            // back to aps.badge.
-            "badge": message.badge.map { $0.value ?? $0.apsBadge } ?? nil,
-            "isRead": message.isRead,
-            "isArchived": message.isArchived,
-            "source": message.source.rawValue
+            "delivery": message.delivery.rawValue,
+            "state": [
+                "isRead": message.state.isRead,
+                "isArchived": message.state.isArchived
+            ],
+            "attribution": message.attribution,
+            "content": bridgeMap(for: message.content)
         ]
+    }
+
+    /// Serializes a message's typed content. The switch has no default, so a content type added to the
+    /// native SDK fails to compile here until it is mapped.
+    static func bridgeMap(for content: InboxContent) -> [String: Any?] {
+        switch content {
+        case let .push(push):
+            return [
+                "type": "push",
+                "title": push.title,
+                "body": push.body,
+                "media": push.media.map { media in
+                    ["url": media.url.absoluteString, "type": media.type] as [String: Any?]
+                },
+                "actions": push.actions.map { action in
+                    [
+                        "id": action.id,
+                        "label": action.label,
+                        "destination": bridgeMap(for: action.destination)
+                    ] as [String: Any?]
+                },
+                "customData": push.customData,
+                "badge": push.badge.map { badge in
+                    [
+                        "apsBadge": badge.apsBadge,
+                        "config": badge.config,
+                        "value": badge.value,
+                        "notificationCount": badge.notificationCount
+                    ] as [String: Any?]
+                },
+                "receivedAt": epochMillis(push.receivedAt)
+            ]
+        case let .unknown(type, json):
+            return [
+                "type": "unknown",
+                "rawType": type,
+                // The JSON is kept as sent; it is text, so it crosses the bridge as a string.
+                "json": String(bytes: json, encoding: .utf8) ?? ""
+            ]
+        }
     }
 
     static func bridgeMap(for destination: InboxDestination) -> [String: Any?] {

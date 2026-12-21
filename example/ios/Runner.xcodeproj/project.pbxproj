@@ -906,8 +906,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/klaviyo/klaviyo-swift-sdk";
 			requirement = {
-				branch = "feat/mobile-inbox";
-				kind = branch;
+				kind = exactVersion;
+				version = 5.8.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

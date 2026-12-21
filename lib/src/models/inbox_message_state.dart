@@ -1,20 +1,46 @@
-/// A local state an inbox message can be put into.
+/// Whether an inbox message has been read and whether it has been archived.
 ///
-/// Read and archived are independent, so archiving a message leaves it read or
-/// unread. Applying a state a message is already in changes nothing.
-enum InboxMessageState {
-  /// Mark the message read.
-  read,
+/// The two are independent: archiving a message leaves it read or unread. To
+/// change them, use [InboxMessageStateChange].
+class InboxMessageState {
+  /// Whether the message has been read.
+  final bool isRead;
 
-  /// Mark the message unread.
-  unread,
+  /// Whether the message has been archived.
+  final bool isArchived;
 
-  /// Archive the message.
-  archived,
+  const InboxMessageState({required this.isRead, required this.isArchived});
 
-  /// Take the message out of the archive.
-  unarchived;
+  /// Create a state from its bridge map.
+  ///
+  /// Throws an [ArgumentError] when either flag is missing or not a boolean:
+  /// nothing is defaulted in its place.
+  factory InboxMessageState.fromMap(Map<String, dynamic> map) {
+    final isRead = map['isRead'];
+    final isArchived = map['isArchived'];
+    if (isRead is! bool) {
+      throw ArgumentError("Missing required field 'isRead' in inbox state");
+    }
+    if (isArchived is! bool) {
+      throw ArgumentError("Missing required field 'isArchived' in inbox state");
+    }
+    return InboxMessageState(isRead: isRead, isArchived: isArchived);
+  }
 
-  /// The value the native bridge expects for this state.
-  String get wireValue => name;
+  /// Convert to the bridge map shape.
+  Map<String, dynamic> toMap() => {'isRead': isRead, 'isArchived': isArchived};
+
+  @override
+  String toString() =>
+      'InboxMessageState(isRead: $isRead, isArchived: $isArchived)';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InboxMessageState &&
+          other.isRead == isRead &&
+          other.isArchived == isArchived;
+
+  @override
+  int get hashCode => Object.hash(isRead, isArchived);
 }

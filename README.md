@@ -1217,33 +1217,58 @@ if (page.nextCursor != null) {
 // Unread messages that are not archived.
 await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
 
+// Only push messages (the default, null, returns every type).
+await KlaviyoSDK().fetchInboxPage(types: {InboxMessageType.push});
+
 final unread = await KlaviyoSDK().fetchInboxUnreadCount();
+
+// Count only the types your inbox screen shows.
+final unreadPushes = await KlaviyoSDK().fetchInboxUnreadCount(
+  types: {InboxMessageType.push},
+);
 ```
 
-A cursor is only valid with the filters it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind. The `badge` on a message is iOS only and is always null on Android.
+`fetchInboxPage`, `fetchInboxUnreadCount`, `clearInbox` and `InboxFilter` take an optional `types` set. `null` means every type, including `InboxMessageType.unknown`, and an empty set matches nothing. A cursor is only valid with the filters and `types` it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
+
+A message has an envelope and typed `content`. Switch on `content` to reach a push's `actions` and `customData`:
+
+```dart
+switch (message.content) {
+  case PushContent(:final actions, :final customData):
+    // The buttons and custom data a push carried.
+  case UnknownContent(:final rawType, :final json):
+    // A type this version has no case for, kept verbatim.
+}
+```
+
+A push's `badge` is what the push set for the app icon, not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
 
 ### Updating Message State
 
-Read and archived state are independent, and are stored on the device only. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+Read and archived state are independent, and are stored on the device only. `message.state` is what a message is now; an `InboxMessageStateChange` is the change you ask for. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
 
 ```dart
 // One message
-await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageState.read);
+await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageStateChange.read);
 
 // Archive several messages by ID
 await KlaviyoSDK().updateInboxMessageStatesByIds(
-  InboxMessageState.archived,
+  InboxMessageStateChange.archived,
   selectedIds,
 );
 
 // Mark every unread message as read
 await KlaviyoSDK().updateInboxMessageStates(
-  InboxMessageState.read,
-  InboxFilter.where(InboxReadFilter.unread, InboxArchiveFilter.active),
+  InboxMessageStateChange.read,
+  InboxFilter.where(
+    InboxReadFilter.unread,
+    InboxArchiveFilter.active,
+    types: {InboxMessageType.push},
+  ),
 );
 ```
 
-`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. Pass `types` to remove only those types. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
 
 ### Observing Changes
 
@@ -1260,7 +1285,7 @@ await subscription.cancel();
 
 ### Tracking Clicks
 
-When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your app.
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` (a button from a `PushContent`'s `actions`) stays with your app.
 
 ```dart
 // The user tapped the message
@@ -1426,13 +1451,13 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 
 | Method | Description |
 |--------|-------------|
-| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter})` | One page of messages, newest first; archived messages are hidden by default |
-| `fetchInboxUnreadCount()` | Count of messages that are unread and not archived |
-| `updateInboxMessageState(String messageId, InboxMessageState state)` | Put one message into a state; returns `false` if the device has no such message |
-| `updateInboxMessageStates(InboxMessageState state, InboxFilter filter)` | Put every message matching a filter into a state; returns how many changed |
-| `updateInboxMessageStatesByIds(InboxMessageState state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
+| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter, Set<InboxMessageType>? types})` | One page of messages, newest first; archived messages are hidden by default |
+| `fetchInboxUnreadCount({Set<InboxMessageType>? types})` | Count of messages that are unread and not archived |
+| `updateInboxMessageState(String messageId, InboxMessageStateChange state)` | Put one message into a state; returns `false` if the device has no such message |
+| `updateInboxMessageStates(InboxMessageStateChange state, InboxFilter filter)` | Put every message matching a filter (read state, archived state, and optionally types) into a state; returns how many changed |
+| `updateInboxMessageStatesByIds(InboxMessageStateChange state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
 | `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked Inbox Message` event; returns whether it was queued |
-| `clearInbox()` | Remove every message for the current company; returns how many were removed |
+| `clearInbox({Set<InboxMessageType>? types})` | Remove every message for the current company; returns how many were removed |
 | `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 
 #### Deep Linking
