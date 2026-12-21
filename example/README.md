@@ -130,9 +130,13 @@ cat app/build/intermediates/merged_manifests/debug/AndroidManifest.xml | grep AC
 #### iOS Package Verification
 
 ```bash
-flutter build ios --no-codesign
-grep -o '"identity" : "klaviyo-swift-sdk"' ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
-# Expected: klaviyo-swift-sdk is resolved; KlaviyoLocation is one of its products and is always linked
+flutter clean && flutter build ios --simulator --debug --no-codesign
+nm -a build/ios/iphonesimulator/Runner.app/Runner.debug.dylib | grep -c KlaviyoLocation
+# Expected: 0 (not linked)
+
+flutter clean && KLAVIYO_INCLUDE_LOCATION=true flutter build ios --simulator --debug --no-codesign
+nm -a build/ios/iphonesimulator/Runner.app/Runner.debug.dylib | grep -c KlaviyoLocation
+# Expected: more than 0 (linked)
 ```
 
 ## Push Notification Testing
