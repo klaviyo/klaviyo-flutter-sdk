@@ -81,7 +81,9 @@ class InboxController extends ChangeNotifier {
 
   InboxTypesSelection get typesSelection => _typesSelection;
 
-  /// IDs of the messages ticked for a bulk change by ID.
+  /// IDs of the messages ticked for a bulk change by ID. Ticking, a bulk change
+  /// by ID, a filter or types change, and clear all are the only things that
+  /// change it; a re-read leaves it alone.
   Set<String> get selectedIds => Set.unmodifiable(_selectedIds);
 
   int get pageSize => _pageSize;
@@ -163,28 +165,33 @@ class InboxController extends ChangeNotifier {
     await _fetchPage(cursor: cursor, replacing: false, kind: _Fetch.nextPage);
   }
 
-  /// Changes what the pages are made of, then reads the first page again.
+  /// Changes what the pages are made of, unticks every message, then reads the
+  /// first page again.
   ///
   /// A cursor only continues the query it came from, so the walk restarts from
   /// the first page rather than continuing with the new filters.
   Future<void> setReadFilter(InboxReadFilter filter) {
     if (filter == _readFilter) return Future<void>.value();
     _readFilter = filter;
+    _selectedIds.clear();
     return _fetchFirstPage();
   }
 
-  /// Changes what the pages are made of, then reads the first page again.
+  /// Changes what the pages are made of, unticks every message, then reads the
+  /// first page again.
   Future<void> setArchiveFilter(InboxArchiveFilter filter) {
     if (filter == _archiveFilter) return Future<void>.value();
     _archiveFilter = filter;
+    _selectedIds.clear();
     return _fetchFirstPage();
   }
 
-  /// Changes which message types are read and changed, then reads the first
-  /// page again.
+  /// Changes which message types are read and changed, unticks every message,
+  /// then reads the first page again.
   Future<void> setTypesSelection(InboxTypesSelection selection) {
     if (selection == _typesSelection) return Future<void>.value();
     _typesSelection = selection;
+    _selectedIds.clear();
     return Future.wait([_fetchFirstPage(), _fetchUnreadCount()]);
   }
 
@@ -279,12 +286,14 @@ class InboxController extends ChangeNotifier {
     );
   }
 
-  /// Removes every message of the types selection, then re-reads.
+  /// Removes every message of the types selection, unticks every message, then
+  /// re-reads.
   Future<void> clearAll() async {
     final selection = _typesSelection;
     await _runWithNotice(
       () async {
         final count = await _api.clearInbox(types: selection.types);
+        _selectedIds.clear();
         return 'Cleared $count ${count == 1 ? 'message' : 'messages'} '
             '(types ${selection.name}).';
       },
@@ -349,8 +358,6 @@ class InboxController extends ChangeNotifier {
       _nextCursor = page.nextCursor;
       _hasLoaded = true;
       _isUnavailable = false;
-      final loaded = {for (final message in messages) message.id};
-      _selectedIds.retainWhere(loaded.contains);
     } catch (error) {
       if (request != _latestFetch) return;
       // Attempted, so the screen shows the failure rather than a spinner that

@@ -18,6 +18,10 @@ class _FakeInboxApi {
 
   final bool isInitialized;
   List<InboxMessage> messages;
+
+  /// When set, a page read answers from these pages in order, and the cursor
+  /// is the index of the page to read next.
+  List<List<InboxMessage>>? pages;
   int unreadCount;
   Object? fetchError;
 
@@ -58,6 +62,14 @@ class _FakeInboxApi {
           await fetchGate?.future;
           final error = fetchError;
           if (error != null) throw error;
+          final paged = pages;
+          if (paged != null) {
+            final index = cursor == null ? 0 : int.parse(cursor);
+            return InboxPage(
+              messages: paged[index],
+              nextCursor: index + 1 < paged.length ? '${index + 1}' : null,
+            );
+          }
           return InboxPage(messages: messages, nextCursor: null);
         },
         fetchUnreadCount: ({Set<InboxMessageType>? types}) async {
@@ -761,6 +773,109 @@ void main() {
     expect(find.textContaining('1 of 1 selected changed'), findsOneWidget);
     expect(tester.widget<Checkbox>(find.byType(Checkbox).at(0)).value, isFalse);
     expect(tester.widget<Checkbox>(find.byType(Checkbox).at(1)).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a re-read keeps ticked messages it does not show', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = _FakeInboxApi()
+      ..pages = [
+        [_message()],
+        [_message(id: 'msg-2')],
+      ];
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-1')));
+    await tester.pumpAndSettle();
+    fake.bulkGate = Completer<void>();
+    await tester.tap(
+      find.byKey(const ValueKey('inbox_mark_selected_read_button')),
+    );
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(const ValueKey('inbox_fetch_next_page_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-2')));
+    await tester.pumpAndSettle();
+
+    fake.bulkGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(fake.idsCalls.single.$2, ['msg-1']);
+    expect(find.text('Mark 1 selected read'), findsOneWidget);
+    await tester
+        .tap(find.byKey(const ValueKey('inbox_fetch_next_page_button')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).at(0)).value, isFalse);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).at(1)).value, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('a filter or types change unticks every message', (
+    tester,
+  ) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+
+    for (final changeKey in [
+      'inbox_read_filter_unread',
+      'inbox_archive_filter_archived',
+      'inbox_types_push_button',
+    ]) {
+      await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-1')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Mark 1 selected read'),
+        findsOneWidget,
+        reason: changeKey,
+      );
+
+      await tester.tap(find.byKey(ValueKey(changeKey)));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('inbox_mark_selected_read_button')),
+        findsNothing,
+        reason: changeKey,
+      );
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox).first).value,
+        isFalse,
+        reason: changeKey,
+      );
+    }
+
+    await tester.pumpWidget(const SizedBox());
+    await fake.close();
+  });
+
+  testWidgets('clear all unticks every message', (tester) async {
+    final fake = _FakeInboxApi(messages: [_message()]);
+    await _pumpTab(tester, fake);
+
+    await tester.tap(find.byKey(const ValueKey('inbox_select_toggle_msg-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark 1 selected read'), findsOneWidget);
+
+    await openMenuItem(tester, 'inbox_clear_all_button');
+    await tester.tap(
+      find.byKey(const ValueKey('inbox_clear_all_confirm_button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(fake.clearCalls, [null]);
+    expect(
+      find.byKey(const ValueKey('inbox_mark_selected_read_button')),
+      findsNothing,
+    );
 
     await tester.pumpWidget(const SizedBox());
     await fake.close();
