@@ -1044,12 +1044,13 @@ class KlaviyoSDK {
   ///
   /// The event carries no payload — re-fetch whatever you are showing.
   ///
-  /// **This is a best-effort invalidation, not durable delivery.** A change that
-  /// happened while the app was suspended, or before this listener attached, is
-  /// never replayed. A consumer must therefore *also* fetch on startup, on
-  /// resume (e.g. `AppLifecycleState.resumed`), and immediately after
-  /// subscribing. Treat this stream as a hint that shortens the wait, never as
-  /// the source of truth.
+  /// **This is a best-effort invalidation, not durable delivery.** Changes that
+  /// happen while nothing is subscribed collapse into one signal, delivered to
+  /// the next subscriber. Changes while the app is suspended may be missed. A
+  /// consumer must therefore *also* fetch on startup, on resume (e.g.
+  /// `AppLifecycleState.resumed`), and immediately after subscribing. Treat
+  /// this stream as a hint that shortens the wait, never as the source of
+  /// truth.
   Stream<void> get inboxChanged => _nativeWrapper.onInboxChanged;
 
   /// Puts every message that matches [filter] into [state], returning how many
