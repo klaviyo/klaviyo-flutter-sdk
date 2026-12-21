@@ -7,6 +7,10 @@
 
 import KlaviyoSwiftExtension
 import UserNotifications
+
+// Mobile Inbox only: link KlaviyoInboxExtension to this target when the app sets
+// KLAVIYO_INCLUDE_INBOX=true. Without inbox, remove it from the target, along with
+// this import and the capture call in didReceive.
 #if canImport(KlaviyoInboxExtension)
 import KlaviyoInboxExtension
 #endif
@@ -72,8 +76,8 @@ class NotificationService: UNNotificationServiceExtension {
               let userDefaults = UserDefaults(suiteName: appGroup) else { return }
         if let kvPairs = userInfo["key_value_pairs"] as? [String: Any] {
             var result = ""
-            for (key, value) in kvPairs {
-                result += "Key: \(key), Value: \(value)\n"
+            for (name, value) in kvPairs {
+                result += "Key: \(name), Value: \(value)\n"
             }
             userDefaults.set(result, forKey: "key_value_pairs")
         }

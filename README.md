@@ -1213,6 +1213,8 @@ On iOS, capture runs in your Notification Service Extension. These steps are the
 The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
 
 ```swift
+// Mobile Inbox only. If your app doesn't turn on inbox, leave out this import,
+// the capture call, and the KlaviyoInboxExtension library.
 import KlaviyoInboxExtension
 
 override func didReceive(
