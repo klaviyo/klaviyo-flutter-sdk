@@ -77,7 +77,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 #### iOS
 
-1. The example builds with Swift Package Manager, which always links `KlaviyoLocation`, so there's no flag to set. (In your own app, CocoaPods builds need `ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'` in `ios/Podfile`; see the main README.)
+1. The example builds with Swift Package Manager. Geofencing is off unless `KLAVIYO_INCLUDE_LOCATION=true` is set when the build runs, for example `KLAVIYO_INCLUDE_LOCATION=true flutter run`. CI sets it. To build from the Xcode app, run `launchctl setenv KLAVIYO_INCLUDE_LOCATION true` and restart Xcode. After changing the variable, run `flutter clean` and clear DerivedData. See [Enabling Geofencing](../README.md#enabling-geofencing) in the main README.
 
 2. Add location permission descriptions and the `location` background mode to `ios/Runner/Info.plist`. Without `location` under `UIBackgroundModes`, iOS won't allow background location updates, so geofencing won't start:
    ```xml
@@ -95,7 +95,7 @@ Geofencing methods will return "UNAVAILABLE" errors.
 
 3. Rebuild:
    ```bash
-   flutter clean && flutter run
+   flutter clean && KLAVIYO_INCLUDE_LOCATION=true flutter run
    ```
 
 ### Expected Behavior
@@ -130,9 +130,13 @@ cat app/build/intermediates/merged_manifests/debug/AndroidManifest.xml | grep AC
 #### iOS Package Verification
 
 ```bash
-flutter build ios --no-codesign
-grep -o '"identity" : "klaviyo-swift-sdk"' ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
-# Expected: klaviyo-swift-sdk is resolved; KlaviyoLocation is one of its products and is always linked
+flutter clean && flutter build ios --simulator --debug --no-codesign
+nm -a build/ios/iphonesimulator/Runner.app/Runner.debug.dylib | grep -c KlaviyoLocation
+# Expected: 0 (not linked)
+
+flutter clean && KLAVIYO_INCLUDE_LOCATION=true flutter build ios --simulator --debug --no-codesign
+nm -a build/ios/iphonesimulator/Runner.app/Runner.debug.dylib | grep -c KlaviyoLocation
+# Expected: more than 0 (linked)
 ```
 
 ## Push Notification Testing
