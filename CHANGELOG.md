@@ -18,6 +18,10 @@
 - **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v070).
 - **`KlaviyoProfile` and `KlaviyoEvent` equality now includes `properties`.** `==` and `hashCode` compare `properties` deeply, including nested maps and lists. Two profiles or events that differ only in `properties` used to be equal; now they are not. Null `properties` and an empty map are not equal. The SDK now depends on `package:collection`.
 
+### Fixed
+
+- **Android: Mobile Inbox now stores pushes in minified release builds on AGP 9.** R8 removed the constructor of the inbox's Room database, so inbox pushes displayed but never showed up in the inbox. The plugin now ships a keep rule for it, so apps don't need their own.
+
 ## 0.6.1
 
 ### Fixed
