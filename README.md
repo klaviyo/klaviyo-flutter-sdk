@@ -1146,7 +1146,7 @@ If the app doesn't include the full location module, `registerGeofencing()` and 
 
 Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally (up to 100 messages per company, newest kept). It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
 
-> Mobile Inbox is available in Flutter SDK version TBD, using native Android SDK TBD and iOS SDK TBD or later.
+> Mobile Inbox is available in Flutter SDK version 0.7.0, using native Android SDK 4.8.0 and iOS SDK 5.8.0 or later.
 
 ### Prerequisites
 
