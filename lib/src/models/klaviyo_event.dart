@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 import 'event_metric.dart';
 
 /// Represents an event to be tracked in Klaviyo
@@ -161,11 +163,20 @@ class KlaviyoEvent {
         other.name == name &&
         other.value == value &&
         other.valueCurrency == valueCurrency &&
-        other.uniqueId == uniqueId;
+        other.uniqueId == uniqueId &&
+        _propertiesEquality.equals(other.properties, properties);
   }
 
   @override
   int get hashCode {
-    return Object.hash(name, value, valueCurrency, uniqueId);
+    return Object.hash(
+      name,
+      value,
+      valueCurrency,
+      uniqueId,
+      _propertiesEquality.hash(properties),
+    );
   }
+
+  static const _propertiesEquality = DeepCollectionEquality();
 }
