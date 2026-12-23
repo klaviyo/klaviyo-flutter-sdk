@@ -75,7 +75,7 @@ Add `klaviyo_flutter_sdk` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  klaviyo_flutter_sdk: ^0.7.0
+  klaviyo_flutter_sdk: ^0.8.0
 ```
 
 On iOS, Swift Package Manager (SwiftPM) is the recommended install path. It needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
