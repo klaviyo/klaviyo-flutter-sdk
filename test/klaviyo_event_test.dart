@@ -87,4 +87,65 @@ void main() {
       expect(eur == usd, isFalse);
     });
   });
+
+  group('KlaviyoEvent properties equality', () {
+    Map<String, dynamic> nested() => {
+          'sku': 'abc',
+          'items': [
+            {'id': 1, 'qty': 2},
+          ],
+          'meta': {
+            'source': 'app',
+            'flags': [true, false],
+          },
+        };
+
+    test('events with equal properties are equal', () {
+      final a = KlaviyoEvent.custom(metric: 'Viewed', properties: nested());
+      final b = KlaviyoEvent.custom(metric: 'Viewed', properties: nested());
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('events with different properties are not equal', () {
+      final a = KlaviyoEvent.custom(metric: 'Viewed', properties: {'sku': 1});
+      final b = KlaviyoEvent.custom(metric: 'Viewed', properties: {'sku': 2});
+
+      expect(a == b, isFalse);
+    });
+
+    test('compares nested maps and lists deeply', () {
+      final a = KlaviyoEvent.custom(metric: 'Viewed', properties: nested());
+      final changedList = nested()
+        ..['items'] = [
+          {'id': 1, 'qty': 3},
+        ];
+      final changedMap = nested()
+        ..['meta'] = {
+          'source': 'web',
+          'flags': [true, false],
+        };
+
+      expect(
+        a == KlaviyoEvent.custom(metric: 'Viewed', properties: changedList),
+        isFalse,
+      );
+      expect(
+        a == KlaviyoEvent.custom(metric: 'Viewed', properties: changedMap),
+        isFalse,
+      );
+    });
+
+    test('null and empty properties are not equal', () {
+      final none = KlaviyoEvent.custom(metric: 'Viewed');
+      final empty = KlaviyoEvent.custom(
+        metric: 'Viewed',
+        properties: <String, dynamic>{},
+      );
+
+      expect(none == empty, isFalse);
+      expect(none, KlaviyoEvent.custom(metric: 'Viewed'));
+    });
+  });
 }
