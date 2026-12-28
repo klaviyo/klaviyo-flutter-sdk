@@ -59,7 +59,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
-val klaviyoSdkVersion = "be4a17cd1bde28fba7b90e21871a32dc1591a9d8"
+val klaviyoSdkVersion = "26bd4590f9aef49299a6902cd1bb98ff8b3c2e30"
 
 // Matches Groovy's String.toBoolean(): "true", "y" or "1", trimmed and case-insensitive.
 fun booleanProperty(

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:klaviyo_flutter_sdk/klaviyo_flutter_sdk.dart';
 
 void main() {
+  final sdk = KlaviyoSDK();
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const methodChannel = MethodChannel('klaviyo_sdk');
@@ -23,7 +24,6 @@ void main() {
   });
 
   group('KlaviyoSDK before initialize', () {
-    final sdk = KlaviyoSDK();
     final guarded = <String, Future<Object?> Function()>{
       'setProfile': () => sdk.setProfile(KlaviyoProfile(email: 'a@b.com')),
       'setEmail': () => sdk.setEmail('a@b.com'),

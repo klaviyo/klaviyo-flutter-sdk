@@ -401,6 +401,20 @@ class KlaviyoSDK {
     return _nativeWrapper.handleFormsPreviewLink(url.toString());
   }
 
+  /// Requests native presentation of [formId] after [registerForInAppForms].
+  ///
+  /// Completion does not confirm native acceptance, readiness, or presentation.
+  /// Platform-channel errors are logged. Native SDKs validate [formId].
+  Future<void> openForm(String formId) async {
+    _ensureInitialized();
+    try {
+      await _nativeWrapper.openForm(formId);
+      _logger.info('Form open requested: $formId');
+    } on KlaviyoException catch (e) {
+      _logger.warning('Failed to request form opening: ${e.message}');
+    }
+  }
+
   /// Unregister from in-app forms
   Future<void> unregisterFromInAppForms() async {
     _ensureInitialized();
@@ -1138,6 +1152,19 @@ class KlaviyoSDK {
   Future<int> clearInbox({Set<InboxMessageType>? types}) async {
     return _nativeWrapper.clearInbox(types: types);
   }
+
+  /// Register a synchronous gate to decide whether a form should display.
+  ///
+  /// Return true to allow the form or false to block it. A new handler replaces
+  /// the previous one. Without a handler, forms continue to display normally.
+  Future<void> registerFormWillDisplayHandler(
+    bool Function(FormWillDisplay) handler,
+  ) =>
+      _nativeWrapper.registerFormWillDisplayHandler(handler);
+
+  /// Remove the gate previously set by [registerFormWillDisplayHandler].
+  Future<void> unregisterFormWillDisplayHandler() =>
+      _nativeWrapper.unregisterFormWillDisplayHandler();
 
   /// Private methods
   void _ensureInitialized() {

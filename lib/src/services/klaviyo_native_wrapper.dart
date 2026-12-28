@@ -7,6 +7,7 @@ import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
 import '../models/geofence.dart';
+import '../models/form_lifecycle_event.dart';
 import '../models/inbox_content.dart';
 import '../models/inbox_filter.dart';
 import '../models/inbox_filters.dart';
@@ -457,6 +458,16 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  /// Request manual form opening using the native SDK.
+  Future<void> openForm(String formId) async {
+    _ensureInitialized();
+    try {
+      await _channel.invokeMethod('openForm', {'formId': formId});
+    } catch (e) {
+      throw KlaviyoException('Failed to request form opening: $e');
+    }
+  }
+
   /// Unregister from in-app forms using native SDK
   Future<void> unregisterFromInAppForms() async {
     _ensureInitialized();
@@ -874,6 +885,56 @@ class KlaviyoNativeWrapper {
     }
   }
 
+  bool Function(FormWillDisplay)? _formWillDisplayHandler;
+
+  Future<void> registerFormWillDisplayHandler(
+    bool Function(FormWillDisplay) handler,
+  ) async {
+    if (_eventSubscription == null) {
+      _channel.setMethodCallHandler(_handleMethodCall);
+    }
+    final previous = _formWillDisplayHandler;
+    _formWillDisplayHandler = handler;
+    try {
+      await _channel.invokeMethod<void>('registerFormWillDisplayHandler');
+    } catch (e) {
+      if (identical(_formWillDisplayHandler, handler)) {
+        _formWillDisplayHandler = previous;
+      }
+      throw KlaviyoException('Failed to register form display handler: $e');
+    }
+  }
+
+  Future<void> unregisterFormWillDisplayHandler() async {
+    _formWillDisplayHandler = null;
+    try {
+      await _channel.invokeMethod<void>('unregisterFormWillDisplayHandler');
+    } catch (e) {
+      throw KlaviyoException('Failed to unregister form display handler: $e');
+    }
+  }
+
+  Future<dynamic> _handleMethodCall(MethodCall call) async {
+    if (call.method != 'formWillDisplay') {
+      throw MissingPluginException('No handler for method ${call.method}');
+    }
+    final handler = _formWillDisplayHandler;
+    final arguments = call.arguments;
+    if (handler == null || arguments is! Map) return true;
+
+    try {
+      return handler(
+        FormWillDisplay(
+          formId: arguments['formId'] as String? ?? '',
+          formName: arguments['formName'] as String? ?? '',
+          formType: arguments['formType'] as String? ?? '',
+        ),
+      );
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Handle native events from platform channels
   void _handleNativeEvent(dynamic event) {
     try {
@@ -986,6 +1047,7 @@ class KlaviyoNativeWrapper {
 
   void _attachEventListener() {
     if (_eventSubscription != null) return;
+    _channel.setMethodCallHandler(_handleMethodCall);
     _eventListenerReady = Completer<void>();
     _eventListenerEpoch =
         '$_formsEpochPrefix-listener-${Random().nextInt(1 << 32)}';
