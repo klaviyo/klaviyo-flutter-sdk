@@ -18,7 +18,7 @@ if includeInbox {
 let package = Package(
     name: "klaviyo_flutter_sdk",
     platforms: [
-        .iOS("13.0")
+        .iOS("15.0")
     ],
     products: [
         .library(name: "klaviyo-flutter-sdk", targets: ["klaviyo_flutter_sdk"])
