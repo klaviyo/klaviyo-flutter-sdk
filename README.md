@@ -29,6 +29,14 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
   - [Monitoring Form Lifecycle Events](#monitoring-form-lifecycle-events)
 - [Deep Linking](#deep-linking)
 - [Geofencing](#geofencing)
+- [Mobile Inbox](#mobile-inbox)
+  - [Prerequisites](#prerequisites-2)
+  - [Module Configuration](#module-configuration)
+  - [Setup](#setup)
+  - [Fetching Messages](#fetching-messages)
+  - [Updating Message State](#updating-message-state)
+  - [Observing Changes](#observing-changes)
+  - [Tracking Clicks](#tracking-clicks)
 - [Optional Module Configuration](#optional-module-configuration)
   - [Enabling Geofencing](#enabling-geofencing)
   - [Disabling In-App Forms](#disabling-in-app-forms)
@@ -46,12 +54,13 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 - **In-App Forms** — Display and manage in-app forms for lead capture
 - **Deep Linking** — Handle custom URL schemes, universal links, and Klaviyo tracking links
 - **Geofencing** — Observe geofences for location-based event tracking
+- **Mobile Inbox** — Read, manage and track clicks on the pushes this device has received
 
 ## Requirements
 
 | Platform | Minimum Version |
 |----------|----------------|
-| Flutter  | 3.27.0+        |
+| Flutter  | 3.41.0+ with Swift Package Manager (recommended); 3.27.0+ with CocoaPods, until the May 2027 release |
 | Dart     | 3.x            |
 | iOS      | 15.0+          |
 | Android `minSdkVersion` | 23+ |
@@ -66,10 +75,10 @@ Add `klaviyo_flutter_sdk` to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  klaviyo_flutter_sdk: ^0.6.1
+  klaviyo_flutter_sdk: ^0.7.0
 ```
 
-On iOS, the plugin installs through Swift Package Manager (SwiftPM), which needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
+On iOS, Swift Package Manager (SwiftPM) is the recommended install path. It needs Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default. On Flutter 3.41–3.43, turn it on once:
 
 ```bash
 flutter config --enable-swift-package-manager
@@ -77,7 +86,7 @@ flutter config --enable-swift-package-manager
 
 Apps on Flutter 3.27–3.40, or with SwiftPM turned off, install through CocoaPods (see [iOS Setup](#ios-setup)).
 
-> **Coming in 1.0 (December):** Swift Package Manager becomes the primary iOS install path. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 reach CocoaPods only through Klaviyo's own CocoaPods source (see [iOS Setup](#ios-setup)), and that ends with the May 2027 release. After that, new native iOS fixes ship only through SwiftPM, which needs Flutter 3.41+. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+> **CocoaPods is available until the May 2027 release.** CocoaPods trunk is read-only, so native iOS releases after 5.6.0 reach CocoaPods only through Klaviyo's own CocoaPods source (see [iOS Setup](#ios-setup)). That source carries native iOS releases up to and including the May 2027 release. After that, new native iOS fixes ship only through SwiftPM, which needs Flutter 3.41+. To switch now, see Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 
 A complete working example is available in the [`example/`](example/) directory.
 
@@ -109,7 +118,7 @@ The sections below cover required native configuration for push notification han
 
 With SwiftPM on (see [Installation](#installation)), `flutter build ios` or `flutter run` resolves the plugin and the native Klaviyo SDK. You don't need `pod install`.
 
-Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`.
+Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`. Mobile Inbox is the exception: it is linked only when `KLAVIYO_INCLUDE_INBOX=true` is set for the build (see [Mobile Inbox](#mobile-inbox)).
 
 **CocoaPods:** with SwiftPM off, add Klaviyo's CocoaPods source to the top of `ios/Podfile`, then install the pods. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 are served from the `klaviyo-swift-sdk` repository instead, until the May 2027 release:
 
@@ -768,7 +777,7 @@ Rich push and [badge counts](#badge-count-ios-only) on iOS need a notification s
 
 1. In Xcode, open `ios/Runner.xcworkspace` and choose **File → New → Target… → Notification Service Extension**. Set its minimum deployment target to the same iOS version as the Runner target.
 2. Choose **File → Add Package Dependencies…**, enter `https://github.com/klaviyo/klaviyo-swift-sdk`, and set the dependency rule to **Up to Next Minor Version** from the same version as the plugin's native iOS SDK (see the plugin's [`Package.swift`](ios/klaviyo_flutter_sdk/Package.swift)). Xcode resolves one version of `klaviyo-swift-sdk` for the whole app, so the rule must allow the version the plugin needs.
-3. When Xcode asks which products to add, add **`KlaviyoSwiftExtension`** to the notification service extension target only. Don't add it to Runner.
+3. When Xcode asks which products to add, add **`KlaviyoSwiftExtension`** to the notification service extension target only. Don't add it to Runner. If you use [Mobile Inbox](#mobile-inbox), also add **`KlaviyoInboxExtension`** to the extension target.
 4. Replace the generated `NotificationService.swift` with the Klaviyo implementation from the [iOS SDK Rich Push guide](https://github.com/klaviyo/klaviyo-swift-sdk#rich-push-images--videos). It imports `KlaviyoSwiftExtension` and calls `KlaviyoExtensionSDK.handleNotificationServiceDidReceivedRequest`. The example app's [`NotificationService.swift`](example/ios/NotificationServiceExtension/NotificationService.swift) is a working copy. If you reuse the example, omit the `storeCustomValues` call and helper; they exist only to display push data in the test app.
 5. For badge counts, add the same App Group to Runner and the extension, as described in the [badge count documentation](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#badge-count).
 
@@ -782,6 +791,8 @@ target 'NotificationServiceExtension' do
   pod 'KlaviyoSwiftExtension', 'X.Y.Z' # the exact KlaviyoSwift version from the plugin's podspec
 end
 ```
+
+If you use [Mobile Inbox](#mobile-inbox), also add `pod 'KlaviyoInboxExtension'` with the same version to this target.
 
 Steps 4 and 5 are the same.
 
@@ -1131,6 +1142,192 @@ await KlaviyoSDK().unregisterGeofencing();
 
 If the app doesn't include the full location module, `registerGeofencing()` and `unregisterGeofencing()` complete without throwing and do nothing. The SDK logs a warning with error code `GEOFENCING_NOT_AVAILABLE` and how to enable the module, through the `KlaviyoSDK` logger from `package:logging`. On Android, the native SDK also logs an error to Logcat.
 
+## Mobile Inbox
+
+Mobile Inbox keeps the Klaviyo pushes this device has received, so your app can show them in an inbox screen you build. The SDK captures each push on the device and stores it locally (up to 100 messages per company, newest kept). It never renders UI, never opens a message's destination, and never sends read or archived state to Klaviyo: those are local to this device.
+
+> Mobile Inbox is available in Flutter SDK version 0.7.0, using native Android SDK 4.8.0 and iOS SDK 5.8.0 or later.
+
+### Prerequisites
+
+Capture happens natively, because Dart cannot run while a push is being delivered. Begin by reviewing the Mobile Inbox
+setup in the README from each native Klaviyo SDK:
+
+- [Android](https://github.com/klaviyo/klaviyo-android-sdk?tab=readme-ov-file#mobile-inbox)
+- [iOS](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox)
+
+### Module Configuration
+
+Mobile Inbox is off by default. Turn it on for each platform your app ships on.
+
+**Android** — add to `android/gradle.properties`:
+
+```properties
+klaviyoIncludeInbox=true
+```
+
+**iOS** — the switch is `KLAVIYO_INCLUDE_INBOX`, for both CocoaPods and Swift Package Manager. Follow the steps for the one your app uses.
+
+#### iOS with CocoaPods
+
+1. Add this line at the top of `ios/Podfile`, before `flutter_install_all_ios_pods`:
+
+   ```ruby
+   ENV['KLAVIYO_INCLUDE_INBOX'] = 'true'
+   ```
+
+2. Add the `KlaviyoInboxExtension` pod to your Notification Service Extension target (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Use the exact `KlaviyoSwift` version from the plugin's [podspec](ios/klaviyo_flutter_sdk.podspec):
+
+   ```ruby
+   target 'NotificationServiceExtension' do
+     use_frameworks!
+     pod 'KlaviyoSwiftExtension', 'X.Y.Z'
+     pod 'KlaviyoInboxExtension', 'X.Y.Z' # the exact KlaviyoSwift version from the plugin's podspec
+   end
+   ```
+
+3. Run `pod install` in `ios/`.
+
+#### iOS with Swift Package Manager
+
+1. Set `KLAVIYO_INCLUDE_INBOX=true` in the environment of every iOS build. Swift Package Manager reads it when it loads the plugin's package.
+   - From the command line: `KLAVIYO_INCLUDE_INBOX=true flutter run` or `KLAVIYO_INCLUDE_INBOX=true flutter build ios`. You can also export it in your shell profile.
+   - In CI: set it as an environment variable on the iOS build job.
+   - From an app opened from the Dock or Finder, such as Xcode (including Product > Archive), VS Code or Android Studio: these apps don't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_INBOX true`, then quit and reopen the app. The setting lasts until you restart your Mac. Opening the app from a terminal that has the variable set also works.
+   - If the variable is missing from a build, that build leaves Mobile Inbox out without a build warning. Inbox calls then fail with `KlaviyoInboxErrorReason.unavailable`, and the error message tells you to set the switch.
+2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting.
+3. In Xcode, add the `KlaviyoInboxExtension` product from `klaviyo-swift-sdk` to your Notification Service Extension target, the same way you added `KlaviyoSwiftExtension` (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Don't add it to Runner.
+
+#### Without the switch
+
+If the switch is off, inbox methods throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`, and `KlaviyoSDK.inboxChanged` never fires.
+
+### Setup
+
+Android needs nothing beyond the module configuration above: the plugin's FCM service captures Klaviyo pushes. Keep `KlaviyoFlutterPushService` as the only service handling `MESSAGING_EVENT` (see [Android Setup](#android-setup)).
+
+On iOS, capture runs in your Notification Service Extension. These steps are the same for CocoaPods and Swift Package Manager:
+
+1. Add the same App Group to Runner and the extension, as described in the [native iOS README](https://github.com/klaviyo/klaviyo-swift-sdk?tab=readme-ov-file#mobile-inbox). Inbox storage lives in the App Group.
+2. Call capture for each push, before your other work.
+
+The capture call goes in your `NotificationService` class, in `didReceive(_:withContentHandler:)`, before Klaviyo's rich push handling:
+
+```swift
+// Mobile Inbox only. If your app doesn't turn on inbox, leave out this import,
+// the capture call, and the KlaviyoInboxExtension library.
+import KlaviyoInboxExtension
+
+override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+) {
+    let userInfo = request.content.userInfo
+    Task {
+        await KlaviyoInboxExtensionSDK.capture(userInfo: userInfo)
+        // ...then Klaviyo's rich push handling, as before
+    }
+}
+```
+
+For a runnable reference, see the example app's [NotificationService.swift](example/ios/NotificationServiceExtension/NotificationService.swift).
+
+> **Note:** Capture is best-effort. A push is not captured when notifications are not allowed for your app, when the iOS App Group is missing or misconfigured, or when the store write takes longer than one second. The notification is still delivered.
+
+### Fetching Messages
+
+Reads cover the company the SDK was initialized with, so they return empty results until `initialize()` has run.
+
+`fetchInboxPage()` returns one page of messages, newest first. By default a page holds messages that are not archived, read or unread. Set the page size (1-100, default 20) or filter by read and archived state, and pass `nextCursor` from one page into the next call to keep paging. `fetchInboxUnreadCount()` returns the count of unread, unarchived messages, which is what an inbox badge might show.
+
+```dart
+// The first page, then the next one.
+final page = await KlaviyoSDK().fetchInboxPage(pageSize: 20);
+if (page.nextCursor != null) {
+  final nextPage = await KlaviyoSDK().fetchInboxPage(cursor: page.nextCursor);
+}
+
+// Unread messages that are not archived.
+await KlaviyoSDK().fetchInboxPage(readFilter: InboxReadFilter.unread);
+
+// Only push messages (the default, null, returns every type).
+await KlaviyoSDK().fetchInboxPage(types: {InboxMessageType.push});
+
+final unread = await KlaviyoSDK().fetchInboxUnreadCount();
+
+// Count only the types your inbox screen shows.
+final unreadPushes = await KlaviyoSDK().fetchInboxUnreadCount(
+  types: {InboxMessageType.push},
+);
+```
+
+`fetchInboxPage`, `fetchInboxUnreadCount`, `clearInbox` and `InboxFilter` take an optional `types` set. `null` means every type, including `InboxMessageType.unknown`, and an empty set matches nothing. A cursor is only valid with the filters and `types` it was returned under. A failure throws a `KlaviyoInboxException`, and `reason` says which kind.
+
+A message has an envelope and typed `content`. Switch on `content` to reach a push's `actions` and `customData`:
+
+```dart
+switch (message.content) {
+  case PushContent(:final actions, :final customData):
+    // The buttons and custom data a push carried.
+  case UnknownContent(:final rawType, :final json):
+    // A type this version has no case for, kept verbatim.
+}
+```
+
+A push's `badge` is what the push set for the app icon, not the inbox's unread count: use `fetchInboxUnreadCount()` for that.
+
+### Updating Message State
+
+Read and archived state are independent, and are stored on the device only. `message.state` is what a message is now; an `InboxMessageStateChange` is the change you ask for. Use `updateInboxMessageState` for one message, `updateInboxMessageStatesByIds` for a list, or `updateInboxMessageStates` with an `InboxFilter` to change many at once. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+
+```dart
+// One message
+await KlaviyoSDK().updateInboxMessageState(message.id, InboxMessageStateChange.read);
+
+// Archive several messages by ID
+await KlaviyoSDK().updateInboxMessageStatesByIds(
+  InboxMessageStateChange.archived,
+  selectedIds,
+);
+
+// Mark every unread message as read
+await KlaviyoSDK().updateInboxMessageStates(
+  InboxMessageStateChange.read,
+  InboxFilter.where(
+    InboxReadFilter.unread,
+    InboxArchiveFilter.active,
+    types: {InboxMessageType.push},
+  ),
+);
+```
+
+`clearInbox()` removes the current company's messages from this device, without resetting the profile, and returns how many were removed. Pass `types` to remove only those types. `resetProfile()` also clears the inbox (see [Profile Reset](#profile-reset-logout)).
+
+### Observing Changes
+
+`KlaviyoSDK().inboxChanged` fires when a push is captured, a message's state changes, or messages are cleared. The event carries no data: fetch the page you are showing again. Changes that happen while the app is suspended are not replayed, so also fetch on launch and when the app resumes.
+
+```dart
+final subscription = KlaviyoSDK().inboxChanged.listen((_) {
+  // Fetch again here
+});
+
+// Later, e.g. when the screen is disposed
+await subscription.cancel();
+```
+
+### Tracking Clicks
+
+When the user taps a message, or one of its buttons, call `trackInboxMessageClick`. It records a **Clicked Inbox Message** event, and does not mark the message read or open its destination. Navigating to `message.defaultDestination` or `action.destination` (a button from a `PushContent`'s `actions`) stays with your app.
+
+```dart
+// The user tapped the message
+await KlaviyoSDK().trackInboxMessageClick(message.id);
+
+// The user tapped one of its buttons
+await KlaviyoSDK().trackInboxMessageClick(message.id, actionId: action.id);
+```
+
 ## Optional Module Configuration
 
 ### Enabling Geofencing
@@ -1282,6 +1479,19 @@ The main SDK class. All methods are accessed via `KlaviyoSDK()`.
 |--------|-------------|
 | `registerGeofencing()` | Begin monitoring geofences |
 | `unregisterGeofencing()` | Stop monitoring geofences |
+
+#### Mobile Inbox
+
+| Method | Description |
+|--------|-------------|
+| `fetchInboxPage({int pageSize, String? cursor, InboxReadFilter readFilter, InboxArchiveFilter archiveFilter, Set<InboxMessageType>? types})` | One page of messages, newest first; archived messages are hidden by default |
+| `fetchInboxUnreadCount({Set<InboxMessageType>? types})` | Count of messages that are unread and not archived |
+| `updateInboxMessageState(String messageId, InboxMessageStateChange state)` | Put one message into a state; returns `false` if the device has no such message |
+| `updateInboxMessageStates(InboxMessageStateChange state, InboxFilter filter)` | Put every message matching a filter (read state, archived state, and optionally types) into a state; returns how many changed |
+| `updateInboxMessageStatesByIds(InboxMessageStateChange state, List<String> messageIds)` | Put the listed messages into a state; returns how many changed |
+| `trackInboxMessageClick(String messageId, {String? actionId, Map<String, Object>? properties})` | Record a `Clicked Inbox Message` event; returns whether it was queued |
+| `clearInbox({Set<InboxMessageType>? types})` | Remove every message for the current company; returns how many were removed |
+| `inboxChanged` | `Stream<void>` that fires when the inbox may have changed |
 
 #### Deep Linking
 
@@ -1472,6 +1682,7 @@ All SDK exceptions extend `KlaviyoException`:
 | `KlaviyoEventException` | Event tracking failed |
 | `KlaviyoPushException` | Push notification operation failed |
 | `KlaviyoFormException` | In-app forms operation failed |
+| `KlaviyoInboxException` | Mobile Inbox operation failed (includes `reason`) |
 | `KlaviyoConfigurationException` | Configuration error |
 | `KlaviyoPermissionException` | Missing required permission |
 

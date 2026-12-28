@@ -6,6 +6,18 @@ This guide outlines how developers can migrate from older versions of the
 > Migrating from the community [`klaviyo_flutter`](https://pub.dev/packages/klaviyo_flutter)
 > package to the official SDK? See [MIGRATION.md](./MIGRATION.md) instead.
 
+## Migrating to v0.7.0
+
+### Swift Package Manager is the recommended iOS install path
+
+This step isn't required yet: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move:
+
+1. Upgrade to Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default; on 3.41–3.43, run `flutter config --enable-swift-package-manager`.
+2. Follow Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
+3. If you have a notification service extension, link `KlaviyoSwiftExtension` with SwiftPM, as in the README's [Notification Service Extension (iOS)](README.md#notification-service-extension-ios) steps, and remove its pod.
+
+Under SwiftPM, in-app forms and geofencing are always linked, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect.
+
 ## Migrating to v0.6.0
 
 - `KlaviyoProfile.toJson` now nests custom properties under `properties` instead of merging them into the top level, so code that reads custom keys from its output must read them from `json['properties']`; `KlaviyoProfile.fromJson` still accepts the old flat shape, but ignores unknown top-level keys when a nested `properties` map is present.

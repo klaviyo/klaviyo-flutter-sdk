@@ -366,6 +366,17 @@ class KlaviyoFlutterSdkPluginMethodCallTest {
     }
 
     @Test
+    fun `inbox calls with a non-list types argument report INVALID_ARGUMENTS`() {
+        listOf("fetchInboxPage", "fetchInboxUnreadCount", "clearInbox").forEach { method ->
+            call(method, mapOf("types" to "push"))
+        }
+
+        verify(exactly = 3) {
+            result.error("INVALID_ARGUMENTS", "Inbox types must be a list of strings", null)
+        }
+    }
+
+    @Test
     fun `respondToAuthTokenRequest without an id reports INVALID_ARGUMENTS`() {
         call("respondToAuthTokenRequest", mapOf("jwt" to "token"))
 

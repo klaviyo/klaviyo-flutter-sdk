@@ -184,10 +184,12 @@ update_podspec_versions() {
         sedi -E "s|(s\.dependency 'KlaviyoSwift').*|\1, '$version'|" "$PODSPEC"
         sedi -E "s|(s\.dependency 'KlaviyoForms').*|\1, '$version'|" "$PODSPEC"
         sedi -E "s|(s\.dependency 'KlaviyoLocation').*|\1, '$version'|" "$PODSPEC"
+        sedi -E "s|(s\.dependency 'KlaviyoInbox').*|\1, '$version'|" "$PODSPEC"
     else
         sedi -E "s|(s\.dependency 'KlaviyoSwift').*|\1|" "$PODSPEC"
         sedi -E "s|(s\.dependency 'KlaviyoForms').*|\1|" "$PODSPEC"
         sedi -E "s|(s\.dependency 'KlaviyoLocation').*|\1|" "$PODSPEC"
+        sedi -E "s|(s\.dependency 'KlaviyoInbox').*|\1|" "$PODSPEC"
     fi
 }
 

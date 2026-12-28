@@ -59,7 +59,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
-val klaviyoSdkVersion = "4.7.0"
+val klaviyoSdkVersion = "4.8.0"
 
 // Matches Groovy's String.toBoolean(): "true", "y" or "1", trimmed and case-insensitive.
 fun booleanProperty(
@@ -78,10 +78,43 @@ fun booleanProperty(
 // Set klaviyoIncludeForms=false in your host app's gradle.properties to exclude forms.
 val includeForms = booleanProperty("klaviyoIncludeForms", true)
 
+// Whether to include the Mobile Inbox module. It is excluded by default: the default
+// build compiles the `inboxDisabled` stub and needs no inbox artifact on its classpath.
+// Set klaviyoIncludeInbox=true in your host app's gradle.properties to compile the
+// real bridge in `src/inboxEnabled`.
+val includeInbox = booleanProperty("klaviyoIncludeInbox", false)
+
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+    sourceSets {
+        // Exactly one of these is on the compile classpath: both declare the
+        // same `internal object InboxBridge`, so plugin code is identical.
+        getByName("main") {
+            kotlin.directories.add(if (includeInbox) "src/inboxEnabled/kotlin" else "src/inboxDisabled/kotlin")
+        }
+        // Each bridge's own tests, compiled only alongside that bridge: the
+        // disabled tests assert INBOX_UNAVAILABLE and the enabled ones assert
+        // the native observer contract, so neither applies to the other build.
+        getByName("test") {
+            kotlin.directories.add(
+                if (includeInbox) {
+                    "src/inboxEnabled/test/kotlin"
+                } else {
+                    "src/inboxDisabled/test/kotlin"
+                },
+            )
+        }
+    }
+}
+
 dependencies {
     "implementation"("com.github.klaviyo.klaviyo-android-sdk:core:$klaviyoSdkVersion")
     "api"("com.github.klaviyo.klaviyo-android-sdk:analytics:$klaviyoSdkVersion")
     "api"("com.github.klaviyo.klaviyo-android-sdk:push-fcm:$klaviyoSdkVersion")
+
+    // Inbox: opt-in, the full module only when included
+    if (includeInbox) {
+        "api"("com.github.klaviyo.klaviyo-android-sdk:inbox:$klaviyoSdkVersion")
+    }
 
     // Location: full module (includes -core transitively), or just -core for lightweight
     val includeLocation = booleanProperty("klaviyoIncludeLocation", false)
@@ -102,6 +135,6 @@ dependencies {
     "implementation"("com.google.firebase:firebase-messaging:24.1.0")
 
     "testImplementation"("junit:junit:4.13.2")
-    "testImplementation"("org.robolectric:robolectric:4.14.1")
+    "testImplementation"("org.robolectric:robolectric:4.18.1")
     "testImplementation"("io.mockk:mockk:1.14.12")
 }

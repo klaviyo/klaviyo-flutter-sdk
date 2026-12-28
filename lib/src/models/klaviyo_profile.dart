@@ -1,4 +1,7 @@
 import 'dart:convert';
+
+import 'package:collection/collection.dart';
+
 import 'klaviyo_location.dart';
 import 'profile_property.dart';
 
@@ -226,7 +229,8 @@ class KlaviyoProfile {
         other.organization == organization &&
         other.title == title &&
         other.image == image &&
-        other.location == location;
+        other.location == location &&
+        _propertiesEquality.equals(other.properties, properties);
   }
 
   @override
@@ -241,6 +245,9 @@ class KlaviyoProfile {
       title,
       image,
       location,
+      _propertiesEquality.hash(properties),
     );
   }
+
+  static const _propertiesEquality = DeepCollectionEquality();
 }
