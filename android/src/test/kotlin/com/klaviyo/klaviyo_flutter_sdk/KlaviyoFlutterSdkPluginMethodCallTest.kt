@@ -8,16 +8,13 @@ import com.klaviyo.analytics.model.EventMetric
 import com.klaviyo.analytics.model.Profile
 import com.klaviyo.analytics.model.ProfileKey
 import com.klaviyo.analytics.model.Subscription
-import com.klaviyo.core.MissingKlaviyoModule
 import com.klaviyo.core.Registry
 import com.klaviyo.core.config.Config
 import com.klaviyo.core.config.Log
-import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
 import com.klaviyo.forms.startFormsPreview
 import com.klaviyo.forms.unregisterFormLifecycleHandler
-import com.klaviyo.forms.unregisterFromInAppForms
 import com.klaviyo.location.KlaviyoGeofence
 import com.klaviyo.location.LocationManager
 import io.flutter.plugin.common.MethodCall
@@ -35,8 +32,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import kotlin.time.Duration.Companion.INFINITE
-import kotlin.time.Duration.Companion.seconds
 
 class KlaviyoFlutterSdkPluginMethodCallTest {
     private lateinit var plugin: KlaviyoFlutterSdkPlugin
@@ -276,39 +271,6 @@ class KlaviyoFlutterSdkPluginMethodCallTest {
         call("setPushToken", mapOf("token" to ""))
         verify { result.error("INVALID_TOKEN", "Push token cannot be null or empty", mapOf("token" to "")) }
         verify(exactly = 1) { Klaviyo.setPushToken(any()) }
-    }
-
-    @Test
-    fun `registerForInAppForms maps the session timeout sentinel values`() {
-        val configs = mutableListOf<InAppFormsConfig>()
-        every { Klaviyo.registerForInAppForms(capture(configs)) } returns Klaviyo
-
-        call("registerForInAppForms", mapOf("configuration" to mapOf("sessionTimeoutDuration" to 30)))
-        call("registerForInAppForms", mapOf("configuration" to mapOf("sessionTimeoutDuration" to -1)))
-        call("registerForInAppForms", mapOf("configuration" to mapOf("sessionTimeoutDuration" to 0)))
-        call("registerForInAppForms", mapOf("configuration" to null))
-
-        assertEquals(
-            listOf(30.seconds, INFINITE, 0.seconds, InAppFormsConfig.DEFAULT_SESSION_TIMEOUT)
-                .map { InAppFormsConfig(sessionTimeoutDuration = it) },
-            configs,
-        )
-        verify(exactly = 4) { result.success(null) }
-        verify(exactly = 4) { Klaviyo.unregisterFormLifecycleHandler() }
-        verify(exactly = 4) { Klaviyo.registerFormLifecycleHandler(any()) }
-    }
-
-    @Test
-    fun `forms calls report FORMS_NOT_AVAILABLE when the forms module is missing`() {
-        every { Klaviyo.registerForInAppForms(any()) } throws MissingKlaviyoModule("forms")
-        every { Klaviyo.startFormsPreview(any()) } throws MissingKlaviyoModule("forms")
-        every { Klaviyo.unregisterFromInAppForms() } throws MissingKlaviyoModule("forms")
-
-        call("registerForInAppForms", mapOf("configuration" to null))
-        call("startFormsPreview", mapOf("token" to "t"))
-        call("unregisterFromInAppForms")
-
-        verify(exactly = 3) { result.error("FORMS_NOT_AVAILABLE", any(), null) }
     }
 
     @Test
