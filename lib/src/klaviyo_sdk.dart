@@ -586,10 +586,10 @@ class KlaviyoSDK {
       if (isKlaviyoLink) {
         _logger.info('Link $url handled by native layer');
       } else {
-        _logger.warning('Link $url rejected by native SDK');
+        _logger.warning('Link rejected by native SDK');
       }
     }).catchError((e) {
-      _logger.warning('Failed to handle universal tracking link $url: $e');
+      _logger.warning('Failed to handle universal tracking link');
     });
 
     return true;

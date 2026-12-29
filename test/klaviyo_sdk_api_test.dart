@@ -389,7 +389,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(warnings, [contains('rejected by native SDK')]);
+      expect(warnings, ['Link rejected by native SDK']);
     });
 
     test('logs a native failure instead of throwing', () async {
@@ -401,7 +401,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(warnings, [contains('Failed to handle universal tracking link')]);
+      expect(warnings, ['Failed to handle universal tracking link']);
     });
 
     test('a null native result counts as a rejection', () async {

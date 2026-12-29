@@ -5,7 +5,8 @@ import 'package:logging/logging.dart';
 ///
 /// The first use in an isolate creates the logger at [Level.INFO] and prints
 /// warnings and errors to the console as `[Klaviyo] <Level>: <message>`, in
-/// debug and release. Each isolate has its own copy of this state.
+/// debug and release, with only the type of an attached error. Listeners get
+/// the whole record. Each isolate has its own copy of this state.
 final Logger klaviyoLogger = _createLogger();
 
 const Level _enabledLevel = Level.INFO;
@@ -25,9 +26,9 @@ Logger _createLogger() {
 void _printToConsole(LogRecord record) {
   if (record.level < Level.WARNING) return;
   final label = record.level >= Level.SEVERE ? 'Error' : 'Warning';
-  final error = record.error;
+  final errorType = record.error?.runtimeType;
   debugPrint(
     '[Klaviyo] $label: ${record.message}'
-    '${error == null ? '' : ': $error'}',
+    '${errorType == null ? '' : ': $errorType'}',
   );
 }

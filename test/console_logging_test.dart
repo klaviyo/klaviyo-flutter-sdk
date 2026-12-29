@@ -50,12 +50,14 @@ void main() {
       ]);
     });
 
-    test('prints the error attached to a record', () {
-      klaviyoLogger.warning('handler failed', StateError('boom'));
+    test('prints only the type of an error attached to a record', () {
+      final subscription = Logger.root.onRecord.listen(heard.add);
+      addTearDown(subscription.cancel);
 
-      expect(printed, [
-        '[Klaviyo] Warning: handler failed: Bad state: boom',
-      ]);
+      klaviyoLogger.warning('handler failed', StateError('secret'));
+
+      expect(printed, ['[Klaviyo] Warning: handler failed: StateError']);
+      expect(heard.single.error, isA<StateError>());
     });
 
     test('prints nothing below warning', () {
@@ -236,7 +238,7 @@ void main() {
       expect(result, 'HANDLER_ERROR');
       expect(printed, [
         '[Klaviyo] Warning: Background push data handler threw an error: '
-            'Bad state: boom',
+            'StateError',
       ]);
     });
   });
