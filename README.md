@@ -118,7 +118,7 @@ The sections below cover required native configuration for push notification han
 
 With SwiftPM on (see [Installation](#installation)), `flutter build ios` or `flutter run` resolves the plugin and the native Klaviyo SDK. You don't need `pod install`.
 
-Under SwiftPM the plugin always links `KlaviyoSwift`, `KlaviyoForms` and `KlaviyoLocation`. In-app forms and geofencing are always available, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect. Geofencing still needs the `Info.plist` entries in [Enabling Geofencing](#enabling-geofencing) before you call `registerGeofencing()`. Mobile Inbox is the exception: it is linked only when `KLAVIYO_INCLUDE_INBOX=true` is set for the build (see [Mobile Inbox](#mobile-inbox)).
+Under SwiftPM the plugin links `KlaviyoSwift` and `KlaviyoForms`. Set `KLAVIYO_INCLUDE_FORMS=false` for the build to leave out forms. Geofencing (`KlaviyoLocation`) is linked only when `KLAVIYO_INCLUDE_LOCATION=true` is set for the build (see [Optional Module Configuration](#optional-module-configuration)), and Mobile Inbox only when `KLAVIYO_INCLUDE_INBOX=true` is set (see [Mobile Inbox](#mobile-inbox)).
 
 **CocoaPods:** with SwiftPM off, add Klaviyo's CocoaPods source to the top of `ios/Podfile`, then install the pods. CocoaPods trunk is read-only, so native iOS releases after 5.6.0 are served from the `klaviyo-swift-sdk` repository instead, until the May 2027 release:
 
@@ -1093,7 +1093,7 @@ void main() async {
 
 ## Geofencing
 
-The Klaviyo Flutter SDK supports geofencing for location-based event tracking. On Android, the full location module is **not included by default**. On iOS, it depends on how the app pulls in the plugin: Swift Package Manager builds include it automatically, and CocoaPods builds need to opt in. See [Enabling Geofencing](#enabling-geofencing) for setup.
+The Klaviyo Flutter SDK supports geofencing for location-based event tracking. On Android, the full location module is **not included by default**. On iOS it is also off by default, for both CocoaPods and Swift Package Manager. See [Enabling Geofencing](#enabling-geofencing) for setup.
 
 ```dart
 // Start monitoring geofences (requires location permissions)
@@ -1159,7 +1159,7 @@ klaviyoIncludeInbox=true
    - In CI: set it as an environment variable on the iOS build job.
    - From an app opened from the Dock or Finder, such as Xcode (including Product > Archive), VS Code or Android Studio: these apps don't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_INBOX true`, then quit and reopen the app. The setting lasts until you restart your Mac. Opening the app from a terminal that has the variable set also works.
    - If the variable is missing from a build, that build leaves Mobile Inbox out without a build warning. Inbox calls then fail with `KlaviyoInboxErrorReason.unavailable`, and the error message tells you to set the switch.
-2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting.
+2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs.
 3. In Xcode, add the `KlaviyoInboxExtension` product from `klaviyo-swift-sdk` to your Notification Service Extension target, the same way you added `KlaviyoSwiftExtension` (see [Notification Service Extension (iOS)](#notification-service-extension-ios)). Don't add it to Runner.
 
 #### Without the switch
@@ -1309,15 +1309,28 @@ This includes the full `location` module with Google Play Services and adds the 
 - `android.permission.ACCESS_COARSE_LOCATION`
 - `android.permission.ACCESS_BACKGROUND_LOCATION`
 
-**iOS (Swift Package Manager)** — no flag is needed. The plugin's Swift package always links `KlaviyoLocation`, and the `KLAVIYO_INCLUDE_LOCATION` flag has no effect.
+**iOS** — the switch is `KLAVIYO_INCLUDE_LOCATION`, for both CocoaPods and Swift Package Manager. Follow the steps for the one your app uses.
 
-**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
+#### Geofencing on iOS with CocoaPods
 
-```ruby
-ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'
-```
+1. Add this line at the top of `ios/Podfile`, before `flutter_install_all_ios_pods`:
 
-This includes the `KlaviyoLocation` pod.
+   ```ruby
+   ENV['KLAVIYO_INCLUDE_LOCATION'] = 'true'
+   ```
+
+2. Run `pod install` in `ios/`. This adds the `KlaviyoLocation` pod.
+
+#### Geofencing on iOS with Swift Package Manager
+
+1. Set `KLAVIYO_INCLUDE_LOCATION=true` in the environment of every iOS build. Swift Package Manager reads it when it loads the plugin's package.
+   - From the command line: `KLAVIYO_INCLUDE_LOCATION=true flutter run` or `KLAVIYO_INCLUDE_LOCATION=true flutter build ios`. You can also export it in your shell profile.
+   - In CI: set it as an environment variable on the iOS build job.
+   - From an app opened from the Dock or Finder, such as Xcode (including Product > Archive), VS Code or Android Studio: these apps don't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_LOCATION true`, then quit and reopen the app. The setting lasts until you restart your Mac. Opening the app from a terminal that has the variable set also works.
+   - If the variable is missing from a build, that build leaves geofencing out without a build warning. Geofencing calls then do nothing, and the SDK logs a warning that tells you to set the switch.
+2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs.
+
+#### Geofencing Info.plist entries
 
 With either dependency manager, add location permission descriptions and the `location` background mode to `Info.plist`:
 
@@ -1346,13 +1359,10 @@ In-app forms are **enabled by default**. To opt out (for a smaller SDK footprint
 klaviyoIncludeForms=false
 ```
 
-**iOS (Swift Package Manager)** — forms can't be turned off. The plugin's Swift package always links `KlaviyoForms`, and the `KLAVIYO_INCLUDE_FORMS` flag has no effect.
+**iOS** — the switch is `KLAVIYO_INCLUDE_FORMS`, for both CocoaPods and Swift Package Manager.
 
-**iOS (CocoaPods)** — add to `ios/Podfile` before `flutter_install_all_ios_pods`:
-
-```ruby
-ENV['KLAVIYO_INCLUDE_FORMS'] = 'false'
-```
+- **CocoaPods:** add `ENV['KLAVIYO_INCLUDE_FORMS'] = 'false'` at the top of `ios/Podfile`, before `flutter_install_all_ios_pods`, then run `pod install` in `ios/`.
+- **Swift Package Manager:** set `KLAVIYO_INCLUDE_FORMS=false` in the environment of every iOS build, the same way as `KLAVIYO_INCLUDE_LOCATION` in [Geofencing on iOS with Swift Package Manager](#geofencing-on-ios-with-swift-package-manager). For Xcode and other apps opened from the Dock or Finder, run `launchctl setenv KLAVIYO_INCLUDE_FORMS false`, then quit and reopen the app. After changing it, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs. If the variable is missing from a build, that build includes forms.
 
 Without the forms module, forms methods complete without throwing and do nothing. The SDK logs a warning with error code `FORMS_NOT_AVAILABLE` and how to enable the module, through the `KlaviyoSDK` logger from `package:logging`. On Android, the native SDK also logs an error to Logcat. Two methods differ: `handleFormsPreviewLink()` returns `false`, and `startFormsPreview()` logs a generic failure message without the error code.
 

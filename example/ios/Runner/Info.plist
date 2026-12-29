@@ -16,6 +16,10 @@
 	<string>Contacts usage required for testing the Flutter SDK</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Calendar usage required for testing the Flutter SDK</string>
+	<key>KLAVIYO_INCLUDE_INBOX</key>
+	<true/>
+	<key>KLAVIYO_INCLUDE_LOCATION</key>
+	<true/>
 	<key>klaviyo_app_group</key>
 	<string>group.com.klaviyo.FlutterExample</string>
 	<key>klaviyo_badge_autoclearing</key>

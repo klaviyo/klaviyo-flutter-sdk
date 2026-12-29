@@ -116,6 +116,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
         // without requiring code in the Host App's AppDelegate.
         if !didAddApplicationDelegate {
             didAddApplicationDelegate = true
+            ModuleCheck.logMismatches()
             registrar.addApplicationDelegate(instance)
         }
 
@@ -335,13 +336,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
-                    "Swift Package Manager builds always include forms.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "startFormsPreview":
@@ -359,13 +354,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
-                    "Swift Package Manager builds always include forms.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "handleFormsPreviewLink":
@@ -384,13 +373,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(KlaviyoSDK().handleFormsPreviewLink(link))
             }
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
-                    "Swift Package Manager builds always include forms.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "endFormsPreview":
@@ -400,13 +383,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
-                    "Swift Package Manager builds always include forms.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "unregisterFromInAppForms":
@@ -417,13 +394,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "CocoaPods only: ensure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile. " +
-                    "Swift Package Manager builds always include forms.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "registerGeofencing":
@@ -433,13 +404,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(nil)
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "CocoaPods only: set KLAVIYO_INCLUDE_LOCATION=true in your Podfile. " +
-                    "Swift Package Manager builds always include the location module.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "unregisterGeofencing":
@@ -449,13 +414,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(nil)
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "CocoaPods only: set KLAVIYO_INCLUDE_LOCATION=true in your Podfile. " +
-                    "Swift Package Manager builds always include the location module.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "getCurrentGeofences":
@@ -473,13 +432,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(["geofences": geofencesArray])
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "CocoaPods only: set KLAVIYO_INCLUDE_LOCATION=true in your Podfile. " +
-                    "Swift Package Manager builds always include the location module.",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "setLoggingEnabled":
@@ -572,7 +525,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "fetchInboxUnreadCount":
@@ -590,7 +543,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageState":
@@ -622,7 +575,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "trackInboxMessageClick":
@@ -652,7 +605,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageStates":
@@ -703,7 +656,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageStatesByIds":
@@ -735,7 +688,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "clearInbox":
@@ -753,7 +706,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "handleUniversalTrackingLink":
@@ -1595,20 +1548,6 @@ extension KlaviyoFlutterSdkPlugin {
 // MARK: - Helpers
 
 extension KlaviyoFlutterSdkPlugin {
-    /// The single "inbox module absent from this build" error, used by both the
-    /// inbox-enabled and inbox-disabled paths so the Dart-facing code and
-    /// message cannot drift apart.
-    static func inboxUnavailableError() -> FlutterError {
-        FlutterError(
-            code: "INBOX_UNAVAILABLE",
-            message: "Mobile Inbox isn't in this build. Did you mean to include it? " +
-                "Set KLAVIYO_INCLUDE_INBOX=true in your Podfile (CocoaPods) " +
-                "or in the build environment (Swift Package Manager), " +
-                "then run flutter clean and rebuild.",
-            details: nil
-        )
-    }
-
     enum SubscriptionParsingError: Error {
         case unknownConsentType(String)
     }

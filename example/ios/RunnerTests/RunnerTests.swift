@@ -4,6 +4,41 @@ import UIKit
 import XCTest
 
 class RunnerTests: XCTestCase {
+    func testModuleCheckReportsInfoPlistMismatches() {
+        func missingFlags(_ value: Any?, linked: Bool) -> [Bool] {
+            let module = ModuleCheck.Module(setting: "KEY", name: "Name", feature: "None", isLinked: linked)
+            return ModuleCheck.mismatches(infoPlist: value.map { ["KEY": $0] } ?? [:], modules: [module])
+                .map(\.isMissing)
+        }
+        XCTAssertEqual(missingFlags(true, linked: false), [true])
+        XCTAssertEqual(missingFlags("true", linked: false), [true])
+        XCTAssertEqual(missingFlags(false, linked: true), [false])
+        XCTAssertEqual(missingFlags("false", linked: true), [false])
+        XCTAssertEqual(missingFlags(true, linked: true), [])
+        XCTAssertEqual(missingFlags(false, linked: false), [])
+        for linked in [true, false] {
+            XCTAssertEqual(missingFlags(nil, linked: linked), [])
+            XCTAssertEqual(missingFlags("YES", linked: linked), [])
+        }
+    }
+
+    func testUnavailableErrorNamesTheModuleAndSwitch() {
+        let forms = ModuleCheck.unavailableError(.forms)
+        XCTAssertEqual(forms.code, "FORMS_NOT_AVAILABLE")
+        XCTAssertTrue(forms.message?.contains("KlaviyoForms") == true)
+        XCTAssertTrue(forms.message?.contains("KLAVIYO_INCLUDE_FORMS") == true)
+
+        let geofencing = ModuleCheck.unavailableError(.geofencing)
+        XCTAssertEqual(geofencing.code, "GEOFENCING_NOT_AVAILABLE")
+        XCTAssertTrue(geofencing.message?.contains("KlaviyoLocation") == true)
+        XCTAssertTrue(geofencing.message?.contains("KLAVIYO_INCLUDE_LOCATION") == true)
+
+        let inbox = ModuleCheck.unavailableError(.inbox)
+        XCTAssertEqual(inbox.code, "INBOX_UNAVAILABLE")
+        XCTAssertTrue(inbox.message?.contains("KlaviyoInbox") == true)
+        XCTAssertTrue(inbox.message?.contains("KLAVIYO_INCLUDE_INBOX") == true)
+    }
+
     func testPushDataRequiresKlaviyoMarker() {
         let cases: [([AnyHashable: Any], Bool)] = [
             (["_k": ["c": "silent"], "aps": ["content-available": 1]], true),

@@ -131,6 +131,15 @@ KlaviyoSDK().onFormLifecycleEvent.listen((event) {
 
 This step isn't required for 1.0: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move. The steps are in [Migrating to v0.7.0](#migrating-to-v070).
 
+### Swift Package Manager apps: geofencing is now opt-in
+
+Swift Package Manager builds now follow the same `KLAVIYO_INCLUDE_LOCATION` and `KLAVIYO_INCLUDE_FORMS` switches as CocoaPods, with the same defaults. Before 1.0, Swift Package Manager always linked `KlaviyoLocation` and `KlaviyoForms`. CocoaPods apps don't change.
+
+- **Geofencing is off by default.** If your app uses geofencing, set `KLAVIYO_INCLUDE_LOCATION=true` in the environment of every iOS build. If the variable is missing, the build leaves geofencing out without a build warning, and `registerGeofencing()` only logs a warning and does nothing.
+- **Forms stay on.** To leave them out, set `KLAVIYO_INCLUDE_FORMS=false`.
+
+Set the variable on the command line (`KLAVIYO_INCLUDE_LOCATION=true flutter build ios`), on your CI job, or with `launchctl setenv` for Xcode and other apps opened from the Dock. Then run `flutter clean` and delete your app's DerivedData folder. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs. See [Enabling Geofencing](README.md#enabling-geofencing) for the full steps.
+
 ## Migrating to v0.7.0
 
 ### Swift Package Manager is the recommended iOS install path
@@ -141,7 +150,7 @@ This step isn't required yet: CocoaPods installs keep working with Klaviyo's Coc
 2. Follow Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
 3. If you have a notification service extension, link `KlaviyoSwiftExtension` with SwiftPM, as in the README's [Notification Service Extension (iOS)](README.md#notification-service-extension-ios) steps, and remove its pod.
 
-Under SwiftPM, in-app forms and geofencing are always linked, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` Podfile flags have no effect.
+In 0.7.0, SwiftPM builds always link in-app forms and geofencing, and the `KLAVIYO_INCLUDE_FORMS` / `KLAVIYO_INCLUDE_LOCATION` flags have no effect. From 1.0.0, SwiftPM builds follow both flags, and geofencing is off unless you turn it on. See [Swift Package Manager apps: geofencing is now opt-in](#swift-package-manager-apps-geofencing-is-now-opt-in).
 
 ## Migrating to v0.6.0
 
