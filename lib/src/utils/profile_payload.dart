@@ -1,13 +1,12 @@
-import 'package:logging/logging.dart';
-
 import '../models/profile_property.dart';
 import 'channel_value_sanitizer.dart';
+import 'klaviyo_logger.dart';
 import 'profile_key_normalizer.dart';
 
 const String _propertiesKey = 'properties';
 const String _locationKey = 'location';
 
-final Logger _logger = Logger('KlaviyoSDK');
+final KlaviyoLog _logger = klaviyoLog;
 
 /// Wire keys of the profile identifiers.
 abstract final class ProfileIdentifierKey {

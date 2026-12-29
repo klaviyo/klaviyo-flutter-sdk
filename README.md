@@ -8,6 +8,7 @@ A Flutter plugin that wraps the native [Klaviyo iOS](https://github.com/klaviyo/
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Initialization](#initialization)
+  - [Seeing SDK Logs](#seeing-sdk-logs)
 - [Platform Setup](#platform-setup)
   - [iOS](#ios-setup)
   - [Android](#android-setup)
@@ -105,6 +106,20 @@ void main() async {
   runApp(MyApp());
 }
 ```
+
+### Seeing SDK Logs
+
+The SDK's Dart code logs through [`package:logging`](https://pub.dev/packages/logging), which prints nothing until your app adds a listener. Warnings such as "Failed to register for geofencing" stay invisible without one. The SDK doesn't print these logs for you, apart from a few setup mistakes it reports itself in debug builds. Add `logging` to your `pubspec.yaml`, then listen before you call `initialize`:
+
+```dart
+import 'package:logging/logging.dart';
+
+Logger.root.onRecord.listen((record) {
+  debugPrint('${record.loggerName} ${record.level.name}: ${record.message}');
+});
+```
+
+The SDK's records come from the logger named `KlaviyoSDK`, so filter on `record.loggerName` to keep only those. `setLoggingEnabled(false)` silences them; see [SDK Logging](#sdk-logging).
 
 ## Platform Setup
 
@@ -1374,6 +1389,8 @@ final enabled = await KlaviyoSDK().isLoggingEnabled(); // read current state
 
 Both methods can be called before `initialize()` — useful for suppressing logs emitted during SDK startup. `isLoggingEnabled()` reports the native SDK's current logging state, and both methods throw a `KlaviyoException` if the native call fails.
 
+To see the Dart-side logs in your console, add a listener; see [Seeing SDK Logs](#seeing-sdk-logs).
+
 Platform notes:
 
 - **iOS**: The toggle does not affect `KlaviyoSwiftExtension` (used for rich push), which runs in a separate app-extension process.
@@ -1683,6 +1700,8 @@ Logging can also be toggled off entirely at runtime with `setLoggingEnabled(fals
 For iOS-specific troubleshooting, refer to the [iOS SDK documentation](https://github.com/klaviyo/klaviyo-swift-sdk#troubleshooting).
 
 ### Common Issues
+
+**No SDK warnings or errors in the console** — The SDK's Dart logs print only when your app listens for them. See [Seeing SDK Logs](#seeing-sdk-logs).
 
 **Events not in dashboard** — Wait 5-10 minutes for processing. Verify your API key and that a profile is set (email, phone, or external ID) before tracking events. Verify that your Klaviyo account is active.
 

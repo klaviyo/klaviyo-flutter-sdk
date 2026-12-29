@@ -26,6 +26,8 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 ### Bug Fixes
 
+- **Creating the SDK no longer changes `package:logging`'s app-wide `hierarchicalLoggingEnabled` setting.** It could silence other packages' debug logs, such as `go_router`'s. `setLoggingEnabled` now uses its own flag, and the app's `Logger.root.level` decides what the `KlaviyoSDK` logger delivers.
+- **The Dart logs for tracking links no longer include the link.** `handleUniversalTrackingLink` logged the full URL, which may carry personal data. See [Seeing SDK Logs](README.md#seeing-sdk-logs) for how to read the SDK's Dart logs.
 - **iOS: `onPushOpened` and `getInitialPushNotification()` now receive only Klaviyo notification taps, as on Android.** Before, taps on other providers' pushes and local notifications also reached them, so apps had to filter with `isKlaviyoNotification`. Klaviyo open tracking was not affected. Keep forwarding every `didReceive` response to the plugin.
 
 ### Platform Support

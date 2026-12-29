@@ -2,11 +2,11 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 
 import '../klaviyo_sdk.dart';
 import '../models/klaviyo_push_data.dart';
+import '../utils/klaviyo_logger.dart';
 
 /// Signature for [KlaviyoSDK.onBackgroundPushData] handlers.
 typedef KlaviyoBackgroundPushDataHandler = Future<void> Function(
@@ -27,7 +27,7 @@ const String handleBackgroundPushDataMethod = 'handleBackgroundPushData';
 const String backgroundDispatcherInitializedMethod =
     'backgroundDispatcherInitialized';
 
-final Logger _logger = Logger('KlaviyoSDK');
+final KlaviyoLog _logger = klaviyoLog;
 
 KlaviyoBackgroundPushDataHandler? _registeredHandler;
 
