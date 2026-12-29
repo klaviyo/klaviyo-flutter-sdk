@@ -3,9 +3,8 @@ import 'inbox_bridge_parsing.dart';
 
 /// The kind of content an inbox message carries.
 ///
-/// A closed set: a content type added in a later release ships as a major
-/// version, so a `switch` over it fails to compile until the new case is
-/// handled.
+/// New values may be added in minor releases, so a `switch` over this enum
+/// should always handle the default case.
 enum InboxMessageType {
   /// A delivered push notification.
   push,
@@ -20,10 +19,13 @@ enum InboxMessageType {
 }
 
 /// What an inbox message carries beyond its envelope.
+///
+/// New subclasses may be added in minor releases, so a `switch` over this type
+/// should always handle the default case.
 sealed class InboxContent {
   const InboxContent();
 
-  /// The kind of content, as a closed set.
+  /// The kind of content.
   InboxMessageType get type;
 
   /// Create content from its bridge map, choosing the shape by `type`.
@@ -48,7 +50,7 @@ sealed class InboxContent {
 }
 
 /// The content of a delivered push.
-class PushContent extends InboxContent {
+final class PushContent extends InboxContent {
   /// The full title, for a detail view. [InboxMessage.title] is the list
   /// row's and may be a preview.
   final String? title;
@@ -181,7 +183,7 @@ class PushContent extends InboxContent {
 ///
 /// The raw type string and its JSON are kept verbatim, so a host can still
 /// show or forward the message.
-class UnknownContent extends InboxContent {
+final class UnknownContent extends InboxContent {
   /// The type string exactly as the message carried it.
   final String rawType;
 
@@ -230,7 +232,7 @@ class UnknownContent extends InboxContent {
 }
 
 /// The media a push carried.
-class InboxMedia {
+final class InboxMedia {
   /// The media URL.
   final String url;
 
@@ -276,7 +278,7 @@ class InboxMedia {
 /// * iOS fills the four fields as the push set them.
 /// * Android gives the push's notification count, in [notificationCount], and
 ///   leaves the other fields null.
-class InboxBadge {
+final class InboxBadge {
   /// iOS only: the push's `aps.badge`.
   final int? apsBadge;
 

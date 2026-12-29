@@ -18,6 +18,9 @@
 ///   }
 /// });
 /// ```
+///
+/// New subclasses may be added in minor releases, so a `switch` over this type
+/// should always handle the default case.
 sealed class FormLifecycleEvent {
   /// The form ID of the form associated with this event.
   final String formId;
