@@ -1651,6 +1651,7 @@ The SDK throws `KlaviyoException`, and adds it as the error on its streams. It c
 | `code` | When |
 |--------|------|
 | `PUSH_TOKEN_ERROR` | Push token registration failed. Delivered as an error on `onPushToken`. |
+| `INVALID_API_KEY` | `initialize` was called with an empty or whitespace-only API key. |
 | `INBOX_STORAGE_FAILURE` | The on-device inbox store could not complete a Mobile Inbox call. |
 | `INBOX_INVALID_CURSOR` | A Mobile Inbox cursor was malformed, or was used with different filters or `types`. |
 | `INBOX_UNAVAILABLE` | Mobile Inbox is not included in this build. See [Mobile Inbox](#mobile-inbox). |
