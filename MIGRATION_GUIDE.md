@@ -85,8 +85,8 @@ KlaviyoSDK().onFormEvent.listen((event) {
 KlaviyoSDK().onFormLifecycleEvent.listen((event) {
   switch (event) {
     case FormShown(): ...
+    case FormDismissed(): ...
     case FormCtaClicked(): ...
-    default: ...
   }
 });
 ```
@@ -94,8 +94,6 @@ KlaviyoSDK().onFormLifecycleEvent.listen((event) {
 ### The Mobile Inbox classes can no longer be extended or implemented
 
 `InboxMessage`, `InboxMessageDelivery`, `InboxMessageState`, `InboxPage`, `InboxFilter`, `InboxAction`, `InboxBadge`, `InboxMedia`, `InboxDestination`, `InboxDestinationType`, `PushContent`, `UnknownContent` and `KlaviyoInboxException` are now `final`. Code that uses `extends` or `implements` on one of them no longer compiles. Construct the class instead, or wrap it in your own type. In tests, build real instances rather than writing a fake that implements the class.
-
-New values may be added to `InboxMessageType`, and new subclasses to `InboxContent` and `FormLifecycleEvent`, in minor releases. Always handle the default case when you switch over them.
 
 ### Swift Package Manager is the recommended iOS install path
 

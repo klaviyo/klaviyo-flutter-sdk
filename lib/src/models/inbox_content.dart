@@ -3,8 +3,9 @@ import 'inbox_bridge_parsing.dart';
 
 /// The kind of content an inbox message carries.
 ///
-/// New values may be added in minor releases, so a `switch` over this enum
-/// should always handle the default case.
+/// A closed set: a content type added in a later release ships as a major
+/// version, so a `switch` over it fails to compile until the new case is
+/// handled.
 enum InboxMessageType {
   /// A delivered push notification.
   push,
@@ -19,13 +20,10 @@ enum InboxMessageType {
 }
 
 /// What an inbox message carries beyond its envelope.
-///
-/// New subclasses may be added in minor releases, so a `switch` over this type
-/// should always handle the default case.
 sealed class InboxContent {
   const InboxContent();
 
-  /// The kind of content.
+  /// The kind of content, as a closed set.
   InboxMessageType get type;
 
   /// Create content from its bridge map, choosing the shape by `type`.

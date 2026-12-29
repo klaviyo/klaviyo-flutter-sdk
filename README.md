@@ -930,13 +930,13 @@ final StreamSubscription<FormLifecycleEvent> subscription =
   switch (event) {
     case FormShown():
       _logger.info('Form shown — id: ${event.formId}, name: ${event.formName}');
+    case FormDismissed():
+      _logger.info('Form dismissed — id: ${event.formId}, name: ${event.formName}');
     case FormCtaClicked():
       _logger.info(
         'CTA tapped — id: ${event.formId}, name: ${event.formName}, '
         'button: "${event.buttonLabel}", url: ${event.deepLinkUrl}',
       );
-    default:
-      _logger.info('Form event — id: ${event.formId}, name: ${event.formName}');
   }
 });
 
@@ -1233,9 +1233,8 @@ A message has an envelope and typed `content`. Switch on `content` to reach a pu
 switch (message.content) {
   case PushContent(:final actions, :final customData):
     // The buttons and custom data a push carried.
-  default:
-    // Any other content, including `UnknownContent`, which keeps the raw type
-    // and JSON of a type this version has no case for.
+  case UnknownContent(:final rawType, :final json):
+    // A type this version has no case for, kept verbatim.
 }
 ```
 
