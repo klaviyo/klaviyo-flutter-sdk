@@ -1644,10 +1644,13 @@ Applies to the SMS and WhatsApp channels.
 
 ### Exceptions
 
-The SDK throws `KlaviyoException`, and adds it as the error on its streams. It carries a `message`, and an optional `code`, `originalError` (`Object?`) and `stackTrace`. `code` is `null` unless one of these applies:
+The SDK throws `KlaviyoException`, and adds it as the error on its streams. It carries a `message`, and an optional `code`, `originalError` (`Object?`) and `stackTrace`. When a native call fails, `code` is the native error code. For example:
 
 | `code` | When |
 |--------|------|
+| `INVALID_TOKEN` | `setPushToken` got an empty token. |
+| `INVALID_TOKEN_FORMAT` | `setPushToken` got a token that is not a hex string (iOS only). |
+| `SUBSCRIPTION_ERROR` | `createSubscription` got a blank list ID. |
 | `PUSH_TOKEN_ERROR` | Push token registration failed. Delivered as an error on `onPushToken`. |
 | `INBOX_STORAGE_FAILURE` | The on-device inbox store could not complete a Mobile Inbox call. |
 | `INBOX_INVALID_CURSOR` | A Mobile Inbox cursor was malformed, or was used with different filters or `types`. |

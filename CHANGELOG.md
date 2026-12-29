@@ -24,7 +24,7 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 ### Fixed
 
-- **`KlaviyoException.code` and `originalError` are now filled in when a native call fails**, for example a bad token in `setPushToken` or an empty list ID in `createSubscription`.
+- **`KlaviyoException.code` and `originalError` are now filled in when a native call fails**, for example a bad token in `setPushToken` or a blank list ID in `createSubscription`. See [Exceptions](README.md#exceptions).
 
 ### Platform Support
 
