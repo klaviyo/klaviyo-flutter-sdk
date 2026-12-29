@@ -7,6 +7,8 @@ import 'package:meta/meta.dart';
 
 import '../klaviyo_sdk.dart';
 import '../models/klaviyo_push_data.dart';
+import '../utils/klaviyo_logger.dart';
+import 'klaviyo_native_wrapper.dart';
 
 /// Signature for [KlaviyoSDK.onBackgroundPushData] handlers.
 typedef KlaviyoBackgroundPushDataHandler = Future<void> Function(
@@ -27,7 +29,7 @@ const String handleBackgroundPushDataMethod = 'handleBackgroundPushData';
 const String backgroundDispatcherInitializedMethod =
     'backgroundDispatcherInitialized';
 
-final Logger _logger = Logger('KlaviyoSDK');
+final Logger _logger = klaviyoLogger;
 
 KlaviyoBackgroundPushDataHandler? _registeredHandler;
 
@@ -86,6 +88,8 @@ Future<Object?> handleBackgroundChannelCall(MethodCall call) async {
     throw MissingPluginException('No implementation for ${call.method}');
   }
 
+  if (_registeredHandler == null) await _syncLoggingEnabled();
+
   final args = call.arguments is Map ? call.arguments as Map : const {};
   final handler = _registeredHandler ?? _handlerFromRawHandle(args);
   if (handler == null) {
@@ -115,6 +119,16 @@ Future<Object?> handleBackgroundChannelCall(MethodCall call) async {
       stackTrace,
     );
     throw PlatformException(code: 'HANDLER_ERROR', message: e.toString());
+  }
+}
+
+/// A headless engine is a new isolate with its own logger, so it takes the
+/// logging state from the native SDK, which `setLoggingEnabled` also sets.
+Future<void> _syncLoggingEnabled() async {
+  try {
+    setKlaviyoLoggingEnabled(await KlaviyoNativeWrapper().isLoggingEnabled());
+  } catch (_) {
+    // Keep the current state if native can't answer.
   }
 }
 
