@@ -123,7 +123,7 @@ class KlaviyoNativeWrapper {
 
       _isInitialized = true;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to initialize native SDK: $e', e, stackTrace);
+      throw nativeFailure('Failed to initialize native SDK', e, stackTrace);
     }
   }
 
@@ -136,7 +136,7 @@ class KlaviyoNativeWrapper {
         'profile': resolveProfilePayload(profile.toJson()),
       });
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set profile: $e', e, stackTrace);
+      throw nativeFailure('Failed to set profile', e, stackTrace);
     }
   }
 
@@ -147,7 +147,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('setEmail', {'email': email});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set email: $e', e, stackTrace);
+      throw nativeFailure('Failed to set email', e, stackTrace);
     }
   }
 
@@ -160,7 +160,7 @@ class KlaviyoNativeWrapper {
         'phoneNumber': phoneNumber,
       });
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set phone number: $e', e, stackTrace);
+      throw nativeFailure('Failed to set phone number', e, stackTrace);
     }
   }
 
@@ -171,7 +171,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('setExternalId', {'externalId': externalId});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set external ID: $e', e, stackTrace);
+      throw nativeFailure('Failed to set external ID', e, stackTrace);
     }
   }
 
@@ -183,7 +183,7 @@ class KlaviyoNativeWrapper {
       final result = await _channel.invokeMethod<String>('getEmail');
       return result;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get email: $e', e, stackTrace);
+      throw nativeFailure('Failed to get email', e, stackTrace);
     }
   }
 
@@ -195,7 +195,7 @@ class KlaviyoNativeWrapper {
       final result = await _channel.invokeMethod<String>('getPhoneNumber');
       return result;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get phone number: $e', e, stackTrace);
+      throw nativeFailure('Failed to get phone number', e, stackTrace);
     }
   }
 
@@ -207,7 +207,7 @@ class KlaviyoNativeWrapper {
       final result = await _channel.invokeMethod<String>('getExternalId');
       return result;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get external ID: $e', e, stackTrace);
+      throw nativeFailure('Failed to get external ID', e, stackTrace);
     }
   }
 
@@ -239,11 +239,7 @@ class KlaviyoNativeWrapper {
         });
       }
     } catch (e, stackTrace) {
-      throw nativeFailure(
-        'Failed to set profile properties: $e',
-        e,
-        stackTrace,
-      );
+      throw nativeFailure('Failed to set profile properties', e, stackTrace);
     }
   }
 
@@ -260,7 +256,7 @@ class KlaviyoNativeWrapper {
       }
       await _channel.invokeMethod('trackEvent', {'event': eventJson});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to track event: $e', e, stackTrace);
+      throw nativeFailure('Failed to track event', e, stackTrace);
     }
   }
 
@@ -273,7 +269,7 @@ class KlaviyoNativeWrapper {
         'subscription': subscription.toJson(),
       });
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to create subscription: $e', e, stackTrace);
+      throw nativeFailure('Failed to create subscription', e, stackTrace);
     }
   }
 
@@ -303,7 +299,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('registerForPushNotifications');
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to register for push notifications: $e',
+        'Failed to register for push notifications',
         e,
         stackTrace,
       );
@@ -317,7 +313,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('setPushToken', {'token': token});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set push token: $e', e, stackTrace);
+      throw nativeFailure('Failed to set push token', e, stackTrace);
     }
   }
 
@@ -330,7 +326,7 @@ class KlaviyoNativeWrapper {
       final result = await _channel.invokeMethod<String>('getPushToken');
       return result;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get push token: $e', e, stackTrace);
+      throw nativeFailure('Failed to get push token', e, stackTrace);
     }
   }
 
@@ -352,7 +348,7 @@ class KlaviyoNativeWrapper {
       return result == null ? null : _deepConvertMap(result);
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to get initial push notification: $e',
+        'Failed to get initial push notification',
         e,
         stackTrace,
       );
@@ -369,11 +365,7 @@ class KlaviyoNativeWrapper {
         'configuration': configuration,
       });
     } catch (e, stackTrace) {
-      throw nativeFailure(
-        'Failed to register for in-app forms: $e',
-        e,
-        stackTrace,
-      );
+      throw nativeFailure('Failed to register for in-app forms', e, stackTrace);
     }
   }
 
@@ -383,7 +375,12 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('startFormsPreview', {'token': token});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to start the forms preview', e, stackTrace);
+      throw nativeFailure(
+        'Failed to start the forms preview',
+        e,
+        stackTrace,
+        includeCause: false,
+      );
     }
   }
 
@@ -410,7 +407,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('endFormsPreview');
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to end the forms preview: $e', e, stackTrace);
+      throw nativeFailure('Failed to end the forms preview', e, stackTrace);
     }
   }
 
@@ -421,7 +418,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('unregisterFromInAppForms');
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to unregister from in-app forms: $e',
+        'Failed to unregister from in-app forms',
         e,
         stackTrace,
       );
@@ -440,7 +437,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('registerAuthTokenProvider');
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to register auth token provider: $e',
+        'Failed to register auth token provider',
         e,
         stackTrace,
       );
@@ -459,7 +456,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('unregisterAuthTokenProvider');
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to unregister auth token provider: $e',
+        'Failed to unregister auth token provider',
         e,
         stackTrace,
       );
@@ -486,7 +483,7 @@ class KlaviyoNativeWrapper {
       });
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to respond to auth token request: $e',
+        'Failed to respond to auth token request',
         e,
         stackTrace,
       );
@@ -499,11 +496,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('registerGeofencing');
     } catch (e, stackTrace) {
-      throw nativeFailure(
-        'Failed to register for geofencing: $e',
-        e,
-        stackTrace,
-      );
+      throw nativeFailure('Failed to register for geofencing', e, stackTrace);
     }
   }
 
@@ -514,7 +507,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('unregisterGeofencing');
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to unregister from geofencing: $e',
+        'Failed to unregister from geofencing',
         e,
         stackTrace,
       );
@@ -536,7 +529,7 @@ class KlaviyoNativeWrapper {
           .map((json) => Geofence.fromJson(Map<String, dynamic>.from(json)))
           .toList();
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get current geofences: $e', e, stackTrace);
+      throw nativeFailure('Failed to get current geofences', e, stackTrace);
     }
   }
 
@@ -778,7 +771,7 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('resetProfile');
       _pushOpenedController.clearHeld();
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to reset profile: $e', e, stackTrace);
+      throw nativeFailure('Failed to reset profile', e, stackTrace);
     }
   }
 
@@ -789,7 +782,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('setBadgeCount', {'count': count});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set badge count: $e', e, stackTrace);
+      throw nativeFailure('Failed to set badge count', e, stackTrace);
     }
   }
 
@@ -802,7 +795,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('setLoggingEnabled', {'enabled': enabled});
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to set logging enabled: $e', e, stackTrace);
+      throw nativeFailure('Failed to set logging enabled', e, stackTrace);
     }
   }
 
@@ -814,7 +807,7 @@ class KlaviyoNativeWrapper {
       final result = await _channel.invokeMethod<bool>('isLoggingEnabled');
       return result ?? true;
     } catch (e, stackTrace) {
-      throw nativeFailure('Failed to get logging state: $e', e, stackTrace);
+      throw nativeFailure('Failed to get logging state', e, stackTrace);
     }
   }
 
@@ -831,7 +824,7 @@ class KlaviyoNativeWrapper {
       });
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to register background push data handler: $e',
+        'Failed to register background push data handler',
         e,
         stackTrace,
       );
@@ -851,7 +844,7 @@ class KlaviyoNativeWrapper {
       return result ?? false;
     } catch (e, stackTrace) {
       throw nativeFailure(
-        'Failed to handle universal tracking link: $e',
+        'Failed to handle universal tracking link',
         e,
         stackTrace,
       );

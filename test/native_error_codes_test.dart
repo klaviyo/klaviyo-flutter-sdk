@@ -93,7 +93,38 @@ void main() {
           isA<KlaviyoException>().having(
             (e) => e.message,
             'message',
-            contains('Failed to set email: '),
+            'Failed to set email: KlaviyoException: Failed to set email: '
+                'PlatformException(EMAIL_ERROR, boom, null, null)',
+          ),
+        ),
+      );
+    });
+
+    test('the wrapper message is the PlatformException text', () async {
+      mockNative((_) async {
+        throw PlatformException(code: 'FORMS_ERROR', message: 'boom');
+      });
+
+      await expectLater(
+        KlaviyoNativeWrapper().startFormsPreview('token'),
+        throwsA(
+          isA<KlaviyoException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Failed to start the forms preview',
+              )
+              .having((e) => e.code, 'code', 'FORMS_ERROR'),
+        ),
+      );
+      await expectLater(
+        KlaviyoNativeWrapper().setEmail('a@b.com'),
+        throwsA(
+          isA<KlaviyoException>().having(
+            (e) => e.message,
+            'message',
+            'Failed to set email: '
+                'PlatformException(FORMS_ERROR, boom, null, null)',
           ),
         ),
       );
@@ -256,7 +287,7 @@ void main() {
 
       expect(result.code, isNull);
       expect(result.originalError, same(error));
-      expect(result.message, 'outer');
+      expect(result.message, 'outer: Bad state: not from native');
     });
 
     test('KlaviyoException keeps its code and original error', () {
@@ -271,7 +302,19 @@ void main() {
 
       expect(result.code, 'X');
       expect(result.originalError, same(inner));
+      expect(result.message, 'outer: KlaviyoException: inner');
+    });
+
+    test('includeCause false leaves the message as given', () {
+      final result = nativeFailure(
+        'outer',
+        PlatformException(code: 'X'),
+        StackTrace.current,
+        includeCause: false,
+      );
+
       expect(result.message, 'outer');
+      expect(result.code, 'X');
     });
   });
 }
