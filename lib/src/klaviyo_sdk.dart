@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:meta/meta.dart';
 
 import 'models/klaviyo_profile.dart';
@@ -79,11 +79,7 @@ class KlaviyoSDK {
   /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
     if (apiKey.trim().isEmpty) {
-      if (_logger.isLoggable(Level.SEVERE)) {
-        debugPrint(
-          '[Klaviyo] Error: Ignored initialize because the API key is blank',
-        );
-      }
+      _logger.severe('Ignored initialize because the API key is blank');
       return this;
     }
 
