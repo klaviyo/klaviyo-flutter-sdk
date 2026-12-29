@@ -68,15 +68,15 @@ void main() {
       final sub = Logger('KlaviyoSDK').onRecord.listen(records.add);
 
       await sdk.setLoggingEnabled(false);
-      expect(Logger('KlaviyoSDK').level, Level.OFF);
-      Logger('KlaviyoSDK').info('while disabled');
+      sdk.handleUniversalTrackingLink('');
 
       await sdk.setLoggingEnabled(true);
-      expect(Logger('KlaviyoSDK').level, isNot(Level.OFF));
-      Logger('KlaviyoSDK').info('while enabled');
+      sdk.handleUniversalTrackingLink('https://example.com/not-a-link');
 
       await sub.cancel();
-      expect(records.map((r) => r.message), ['while enabled']);
+      expect(records.map((r) => r.message), [
+        '[DeepLink SDK] URL does not match Klaviyo tracking link pattern',
+      ]);
     });
 
     test('isLoggingEnabled returns native value', () async {
@@ -104,7 +104,11 @@ void main() {
       );
       // Dart-side logging must stay untouched when the native call fails,
       // so Dart and native logging state can't disagree.
-      expect(Logger('KlaviyoSDK').level, isNot(Level.OFF));
+      final records = <LogRecord>[];
+      final sub = Logger('KlaviyoSDK').onRecord.listen(records.add);
+      KlaviyoSDK().handleUniversalTrackingLink('');
+      await sub.cancel();
+      expect(records, hasLength(1));
     });
   });
 

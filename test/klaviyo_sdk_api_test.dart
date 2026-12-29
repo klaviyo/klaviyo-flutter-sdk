@@ -437,12 +437,14 @@ void main() {
       await sdk.setLoggingEnabled(true);
     });
 
-    test('setLoggingEnabled restores the default Dart log level', () async {
+    test('setLoggingEnabled turns Dart logging off and back on', () async {
       await sdk.setLoggingEnabled(false);
-      expect(Logger('KlaviyoSDK').level, Level.OFF);
+      sdk.handleUniversalTrackingLink('');
+      expect(warnings, isEmpty);
 
       await sdk.setLoggingEnabled(true);
-      expect(Logger('KlaviyoSDK').level, Level.INFO);
+      sdk.handleUniversalTrackingLink('');
+      expect(warnings, hasLength(1));
     });
 
     test('isLoggingEnabled defaults to true when native returns null',
