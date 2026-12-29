@@ -525,7 +525,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "fetchInboxUnreadCount":
@@ -543,7 +543,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageState":
@@ -575,7 +575,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "trackInboxMessageClick":
@@ -605,7 +605,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageStates":
@@ -656,7 +656,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "updateInboxMessageStatesByIds":
@@ -688,7 +688,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "clearInbox":
@@ -706,7 +706,7 @@ extension KlaviyoFlutterSdkPlugin {
                 }
             }
             #else
-            result(Self.inboxUnavailableError())
+            result(ModuleCheck.unavailableError(.inbox))
             #endif
 
         case "handleUniversalTrackingLink":
@@ -1528,20 +1528,6 @@ extension KlaviyoFlutterSdkPlugin {
 // MARK: - Helpers
 
 extension KlaviyoFlutterSdkPlugin {
-    /// The single "inbox module absent from this build" error, used by both the
-    /// inbox-enabled and inbox-disabled paths so the Dart-facing code and
-    /// message cannot drift apart.
-    static func inboxUnavailableError() -> FlutterError {
-        FlutterError(
-            code: "INBOX_UNAVAILABLE",
-            message: "Mobile Inbox isn't in this build. Did you mean to include it? " +
-                "Set KLAVIYO_INCLUDE_INBOX=true in your Podfile (CocoaPods) " +
-                "or in the build environment (Swift Package Manager), " +
-                "then run flutter clean and rebuild.",
-            details: nil
-        )
-    }
-
     enum SubscriptionParsingError: Error {
         case unknownConsentType(String)
     }

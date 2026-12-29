@@ -15,6 +15,7 @@ enum ModuleCheck {
     enum Feature {
         case forms
         case geofencing
+        case inbox
 
         var error: FlutterError {
             switch self {
@@ -27,6 +28,11 @@ enum ModuleCheck {
                 return Self.error(
                     code: "GEOFENCING_NOT_AVAILABLE", feature: "Geofencing",
                     module: "KlaviyoLocation", setting: "KLAVIYO_INCLUDE_LOCATION"
+                )
+            case .inbox:
+                return Self.error(
+                    code: "INBOX_UNAVAILABLE", feature: "Mobile Inbox",
+                    module: "KlaviyoInbox", setting: "KLAVIYO_INCLUDE_INBOX"
                 )
             }
         }

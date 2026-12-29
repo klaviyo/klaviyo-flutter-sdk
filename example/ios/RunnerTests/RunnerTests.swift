@@ -32,6 +32,11 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual(geofencing.code, "GEOFENCING_NOT_AVAILABLE")
         XCTAssertTrue(geofencing.message?.contains("KlaviyoLocation") == true)
         XCTAssertTrue(geofencing.message?.contains("KLAVIYO_INCLUDE_LOCATION") == true)
+
+        let inbox = ModuleCheck.unavailableError(.inbox)
+        XCTAssertEqual(inbox.code, "INBOX_UNAVAILABLE")
+        XCTAssertTrue(inbox.message?.contains("KlaviyoInbox") == true)
+        XCTAssertTrue(inbox.message?.contains("KLAVIYO_INCLUDE_INBOX") == true)
     }
 
     func testPushDataRequiresKlaviyoMarker() {

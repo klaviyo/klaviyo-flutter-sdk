@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:meta/meta.dart';
 import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
@@ -12,6 +12,7 @@ import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
 import '../utils/channel_value_sanitizer.dart';
+import '../utils/log_setup_error.dart';
 import '../utils/profile_payload.dart';
 import 'package:logging/logging.dart';
 
@@ -356,7 +357,7 @@ class KlaviyoNativeWrapper {
         'configuration': configuration,
       });
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to register for in-app forms: $e');
     }
   }
@@ -367,7 +368,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('startFormsPreview', {'token': token});
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw const KlaviyoException('Failed to start the forms preview');
     }
   }
@@ -384,7 +385,7 @@ class KlaviyoNativeWrapper {
           }) ??
           false;
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       _logger.warning('Failed to handle the forms preview link: $e');
       return false;
     }
@@ -396,7 +397,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('endFormsPreview');
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to end the forms preview: $e');
     }
   }
@@ -407,7 +408,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('unregisterFromInAppForms');
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to unregister from in-app forms: $e');
     }
   }
@@ -471,25 +472,21 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('registerGeofencing');
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to register for geofencing: $e');
     }
   }
 
-  /// In debug builds, prints [error] to the console if it says that the forms or
-  /// geofencing module is not in the build. Prints nothing while logging is off.
-  Future<void> _printMissingModule(Object error) async {
-    if (!kDebugMode || error is! PlatformException) return;
-    if (error.code != 'FORMS_NOT_AVAILABLE' &&
-        error.code != 'GEOFENCING_NOT_AVAILABLE') {
-      return;
+  /// Reports [error] as a setup error if it says that a module is not in the build.
+  void _reportMissingModule(Object error) {
+    const codes = {
+      'FORMS_NOT_AVAILABLE',
+      'GEOFENCING_NOT_AVAILABLE',
+      'INBOX_UNAVAILABLE',
+    };
+    if (error is PlatformException && codes.contains(error.code)) {
+      logSetupError(error.message ?? error.code);
     }
-    try {
-      if (!await isLoggingEnabled()) return;
-    } catch (_) {
-      return;
-    }
-    debugPrint('Klaviyo: ${error.message ?? error.code}');
   }
 
   /// Unregister from geofencing using native SDK
@@ -498,7 +495,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('unregisterGeofencing');
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to unregister from geofencing: $e');
     }
   }
@@ -518,7 +515,7 @@ class KlaviyoNativeWrapper {
           .map((json) => Geofence.fromJson(Map<String, dynamic>.from(json)))
           .toList();
     } catch (e) {
-      await _printMissingModule(e);
+      _reportMissingModule(e);
       throw KlaviyoException('Failed to get current geofences: $e');
     }
   }
@@ -569,6 +566,7 @@ class KlaviyoNativeWrapper {
       }
       return InboxPage.fromMap(Map<String, dynamic>.from(result));
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -585,6 +583,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -606,6 +605,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? false;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -650,6 +650,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? false;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -672,6 +673,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -693,6 +695,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);
@@ -710,6 +713,7 @@ class KlaviyoNativeWrapper {
       );
       return result ?? 0;
     } on PlatformException catch (e, stackTrace) {
+      _reportMissingModule(e);
       throw _inboxException(e, stackTrace);
     } on MissingPluginException catch (e, stackTrace) {
       throw _inboxUnavailable(e, stackTrace);

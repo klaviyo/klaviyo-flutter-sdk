@@ -12,7 +12,6 @@ void main() {
   final sdk = KlaviyoSDK();
   final originalDebugPrint = debugPrint;
   late List<String?> printed;
-  late bool loggingEnabled;
   late String errorCode;
 
   final calls = <String, (String, Future<void> Function())>{
@@ -45,9 +44,7 @@ void main() {
 
   setUp(() async {
     printed = [];
-    loggingEnabled = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'isLoggingEnabled') return loggingEnabled;
       if (calls.containsKey(call.method)) {
         throw PlatformException(code: errorCode, message: 'How to fix it');
       }
@@ -70,12 +67,13 @@ void main() {
     test('$method prints a missing-module error once', () async {
       errorCode = code;
       await call();
-      expect(printed, ['Klaviyo: How to fix it']);
+      expect(printed, ['How to fix it']);
     });
 
     test('$method prints nothing while logging is off', () async {
       errorCode = code;
-      loggingEnabled = false;
+      await sdk.setLoggingEnabled(false);
+      addTearDown(() => sdk.setLoggingEnabled(true));
       await call();
       expect(printed, isEmpty);
     });
@@ -83,6 +81,67 @@ void main() {
     test('$method prints nothing for other errors', () async {
       errorCode = 'OTHER';
       await call();
+      expect(printed, isEmpty);
+    });
+  }
+
+  final inboxCalls = <String, Future<Object?> Function()>{
+    'fetchInboxPage': sdk.fetchInboxPage,
+    'fetchInboxUnreadCount': sdk.fetchInboxUnreadCount,
+    'updateInboxMessageState': () =>
+        sdk.updateInboxMessageState('id', InboxMessageStateChange.read),
+    'trackInboxMessageClick': () => sdk.trackInboxMessageClick('id'),
+    'updateInboxMessageStates': () => sdk.updateInboxMessageStates(
+          InboxMessageStateChange.read,
+          InboxFilter.allMessages,
+        ),
+    'updateInboxMessageStatesByIds': () => sdk.updateInboxMessageStatesByIds(
+          InboxMessageStateChange.read,
+          ['id'],
+        ),
+    'clearInbox': sdk.clearInbox,
+  };
+
+  for (final MapEntry(key: method, value: call) in inboxCalls.entries) {
+    Future<void> expectThrows(
+      Object error,
+      KlaviyoInboxErrorReason reason,
+    ) async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == method) throw error;
+        return null;
+      });
+      await expectLater(
+        call(),
+        throwsA(
+          isA<KlaviyoInboxException>()
+              .having((e) => e.reason, 'reason', reason),
+        ),
+      );
+    }
+
+    final unavailable = PlatformException(
+      code: 'INBOX_UNAVAILABLE',
+      message: 'How to fix it',
+    );
+
+    test('$method prints a missing-module error once and throws', () async {
+      await expectThrows(unavailable, KlaviyoInboxErrorReason.unavailable);
+      expect(printed, ['How to fix it']);
+    });
+
+    test('$method throws but prints nothing while logging is off', () async {
+      await sdk.setLoggingEnabled(false);
+      addTearDown(() => sdk.setLoggingEnabled(true));
+      await expectThrows(unavailable, KlaviyoInboxErrorReason.unavailable);
+      expect(printed, isEmpty);
+    });
+
+    test('$method prints nothing for other errors', () async {
+      await expectThrows(
+        PlatformException(code: 'INBOX_STORAGE_FAILURE'),
+        KlaviyoInboxErrorReason.storageFailure,
+      );
       expect(printed, isEmpty);
     });
   }
