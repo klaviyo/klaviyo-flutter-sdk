@@ -1,33 +1,14 @@
 /// The exception the Klaviyo SDK throws, and the error it adds to its streams.
 ///
-/// When a native call fails, [code] is the code the Android or iOS plugin
-/// sent and [originalError] is the `PlatformException` that carried it. [code]
-/// is `null` when the failure did not come from a native error, such as the
-/// SDK not being initialized.
-///
-/// The codes the plugins send:
-/// - `INVALID_ARGUMENTS`: the native side rejected the call's arguments.
-/// - `INVALID_TOKEN`: the push token was empty.
-/// - `INVALID_TOKEN_FORMAT`: the push token was not a hex string (iOS).
-/// - `INVALID_URL`: the URL was missing or malformed.
-/// - `INIT_ERROR`, `PROFILE_ERROR`, `EMAIL_ERROR`, `PHONE_ERROR`,
-///   `EXTERNAL_ID_ERROR`, `PROPERTIES_ERROR`, `TRACK_ERROR`,
-///   `SUBSCRIPTION_ERROR`, `RESET_ERROR`, `AUTH_TOKEN_ERROR`,
-///   `DEEP_LINK_ERROR`, `FORMS_ERROR` and `GEOFENCING_ERROR`: the native SDK
-///   failed while doing what the name says.
-/// - `FORMS_NOT_AVAILABLE` and `GEOFENCING_NOT_AVAILABLE`: the in-app forms
-///   or location module is not in this build.
-/// - `PUSH_TOKEN_ERROR`: a push token registration failure, delivered as an
-///   error on `KlaviyoSDK.onPushToken` and not as a thrown exception.
-///
-/// Mobile Inbox failures are a [KlaviyoInboxException], whose [code] is one of
-/// `INBOX_STORAGE_FAILURE`, `INBOX_INVALID_CURSOR` or `INBOX_UNAVAILABLE`.
+/// When a native call fails, [code] is the native error code and
+/// [originalError] is the `PlatformException`. Otherwise [code] is `null`,
+/// except for `PUSH_TOKEN_ERROR`: a push token registration failure,
+/// delivered as an error on `KlaviyoSDK.onPushToken`.
 class KlaviyoException implements Exception {
   /// A description of what failed.
   final String message;
 
-  /// The native error code, such as `INVALID_TOKEN`, or `null` when the
-  /// failure did not come from a native error.
+  /// A machine-readable error code, such as `PUSH_TOKEN_ERROR`, or `null`.
   final String? code;
 
   /// The error that caused this exception, if any.

@@ -1644,16 +1644,10 @@ Applies to the SMS and WhatsApp channels.
 
 ### Exceptions
 
-The SDK throws `KlaviyoException`, and adds it as the error on its streams. It carries a `message`, and an optional `code`, `originalError` (`Object?`) and `stackTrace`. When a native call fails, `code` is the code the Android or iOS plugin sent and `originalError` is the `PlatformException` that carried it. `code` is `null` when the failure did not come from a native error, such as calling a method before `initialize()`.
+The SDK throws `KlaviyoException`, and adds it as the error on its streams. It carries a `message`, and an optional `code`, `originalError` (`Object?`) and `stackTrace`. `code` is `null` unless one of these applies:
 
 | `code` | When |
 |--------|------|
-| `INVALID_ARGUMENTS` | The native side rejected the call's arguments. |
-| `INVALID_TOKEN` | `setPushToken` got an empty token. |
-| `INVALID_TOKEN_FORMAT` | `setPushToken` got a token that is not a hex string (iOS). |
-| `INVALID_URL` | A URL was missing or malformed. |
-| `INIT_ERROR`, `PROFILE_ERROR`, `EMAIL_ERROR`, `PHONE_ERROR`, `EXTERNAL_ID_ERROR`, `PROPERTIES_ERROR`, `TRACK_ERROR`, `SUBSCRIPTION_ERROR`, `RESET_ERROR`, `AUTH_TOKEN_ERROR`, `DEEP_LINK_ERROR`, `FORMS_ERROR`, `GEOFENCING_ERROR` | The native SDK failed while doing what the name says. |
-| `FORMS_NOT_AVAILABLE`, `GEOFENCING_NOT_AVAILABLE` | The in-app forms or location module is not in this build. |
 | `PUSH_TOKEN_ERROR` | Push token registration failed. Delivered as an error on `onPushToken`. |
 | `INBOX_STORAGE_FAILURE` | The on-device inbox store could not complete a Mobile Inbox call. |
 | `INBOX_INVALID_CURSOR` | A Mobile Inbox cursor was malformed, or was used with different filters or `types`. |
