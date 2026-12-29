@@ -14,9 +14,6 @@ permissions:
 jobs:
   build-ios:
     runs-on: xcode-27
-    env:
-      KLAVIYO_INCLUDE_INBOX: 'true'
-      KLAVIYO_INCLUDE_LOCATION: 'true'
     defaults:
       run:
         working-directory: klaviyo_flutter_sdk
@@ -82,6 +79,9 @@ jobs:
           </plist>
           EOF
 
+      - name: Check module switches
+        run: .github/scripts/check-module-switches.sh
+
       - name: Build iOS (no codesigning)
         run: |
           cd example
@@ -93,4 +93,9 @@ jobs:
             echo "iOS build failed"
             exit 1
           fi
+          for module in KlaviyoForms KlaviyoLocation KlaviyoInbox; do
+            symbols=$(nm -a example/build/ios/iphoneos/Runner.app/Runner.debug.dylib | grep -c "$module" || true)
+            echo "$module: $symbols symbols"
+            [ "$symbols" -gt 0 ] || exit 1
+          done
           echo "iOS build successful"

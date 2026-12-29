@@ -116,6 +116,7 @@ public class KlaviyoFlutterSdkPlugin: NSObject, FlutterPlugin {
         // without requiring code in the Host App's AppDelegate.
         if !didAddApplicationDelegate {
             didAddApplicationDelegate = true
+            ModuleCheck.logMismatches()
             registrar.addApplicationDelegate(instance)
         }
 

@@ -595,9 +595,6 @@ jobs:
       group: publish-example-ios
       cancel-in-progress: false
       queue: max
-    env:
-      KLAVIYO_INCLUDE_INBOX: 'true'
-      KLAVIYO_INCLUDE_LOCATION: 'true'
     defaults:
       run:
         working-directory: klaviyo_flutter_sdk
