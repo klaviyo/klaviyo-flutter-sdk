@@ -1,5 +1,5 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:meta/meta.dart';
 import '../models/klaviyo_profile.dart';
 import '../models/klaviyo_event.dart';
 import '../models/klaviyo_subscription.dart';
@@ -356,6 +356,7 @@ class KlaviyoNativeWrapper {
         'configuration': configuration,
       });
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to register for in-app forms: $e');
     }
   }
@@ -366,6 +367,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('startFormsPreview', {'token': token});
     } catch (e) {
+      await _printMissingModule(e);
       throw const KlaviyoException('Failed to start the forms preview');
     }
   }
@@ -382,6 +384,7 @@ class KlaviyoNativeWrapper {
           }) ??
           false;
     } catch (e) {
+      await _printMissingModule(e);
       _logger.warning('Failed to handle the forms preview link: $e');
       return false;
     }
@@ -393,6 +396,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('endFormsPreview');
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to end the forms preview: $e');
     }
   }
@@ -403,6 +407,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('unregisterFromInAppForms');
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to unregister from in-app forms: $e');
     }
   }
@@ -466,8 +471,25 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('registerGeofencing');
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to register for geofencing: $e');
     }
+  }
+
+  /// In debug builds, prints [error] to the console if it says that the forms or
+  /// geofencing module is not in the build. Prints nothing while logging is off.
+  Future<void> _printMissingModule(Object error) async {
+    if (!kDebugMode || error is! PlatformException) return;
+    if (error.code != 'FORMS_NOT_AVAILABLE' &&
+        error.code != 'GEOFENCING_NOT_AVAILABLE') {
+      return;
+    }
+    try {
+      if (!await isLoggingEnabled()) return;
+    } catch (_) {
+      return;
+    }
+    debugPrint('Klaviyo: ${error.message ?? error.code}');
   }
 
   /// Unregister from geofencing using native SDK
@@ -476,6 +498,7 @@ class KlaviyoNativeWrapper {
     try {
       await _channel.invokeMethod('unregisterGeofencing');
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to unregister from geofencing: $e');
     }
   }
@@ -495,6 +518,7 @@ class KlaviyoNativeWrapper {
           .map((json) => Geofence.fromJson(Map<String, dynamic>.from(json)))
           .toList();
     } catch (e) {
+      await _printMissingModule(e);
       throw KlaviyoException('Failed to get current geofences: $e');
     }
   }
