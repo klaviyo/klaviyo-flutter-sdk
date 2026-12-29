@@ -106,8 +106,6 @@ void main() async {
 }
 ```
 
-If the API key is empty or only whitespace, `initialize` logs an error and changes nothing, so an earlier key stays in effect.
-
 ## Platform Setup
 
 The Flutter plugin depends on the native Swift and Android SDKs, which are automatically installed by the plugin. On Android, required permissions are also automatically added via manifest merging.

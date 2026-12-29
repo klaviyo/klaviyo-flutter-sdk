@@ -22,10 +22,6 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
 
-### Fixed
-
-- **`KlaviyoSDK.initialize` ignores an empty or whitespace-only API key.** It logs an error and keeps any earlier key. `isInitialized` now stays `false` after a blank first call; in 0.7.0 it became `true`. On Android, a blank key no longer replaces the key saved for background pushes.
-
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0
