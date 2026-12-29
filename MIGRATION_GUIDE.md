@@ -93,7 +93,13 @@ KlaviyoSDK().onFormLifecycleEvent.listen((event) {
 
 ### Swift Package Manager is the recommended iOS install path
 
-This step isn't required for 1.0: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move:
+This step isn't required for 1.0: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move. The steps are in [Migrating to v0.7.0](#migrating-to-v070).
+
+## Migrating to v0.7.0
+
+### Swift Package Manager is the recommended iOS install path
+
+This step isn't required yet: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move:
 
 1. Upgrade to Flutter 3.41 or later. Flutter 3.44 and later use SwiftPM by default; on 3.41–3.43, run `flutter config --enable-swift-package-manager`.
 2. Follow Flutter's [Swift Package Manager guide for app developers](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers).
