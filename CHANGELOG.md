@@ -5,7 +5,6 @@
 ### Breaking
 
 - **iOS: minimum deployment target raised from 13.0 to 15.0** — `Package.swift` and the podspec now declare iOS 15.0, matching the README. Apps must set their iOS deployment target to 15.0 or higher. iOS 15 runs on every device that runs iOS 13 (iPhone 6s and newer), so no devices are dropped. The plugin's iOS 13 code paths are gone; logging that used to be skipped below iOS 14 now always runs.
-
 - **iOS (Swift Package Manager): geofencing is now opt-in.** `Package.swift` links `KlaviyoLocation` only when `KLAVIYO_INCLUDE_LOCATION=true` is set in the build environment, and leaves out `KlaviyoForms` when `KLAVIYO_INCLUDE_FORMS=false`. This matches CocoaPods and Android. Swift Package Manager apps that use geofencing must set `KLAVIYO_INCLUDE_LOCATION=true`. See [Enabling Geofencing](README.md#enabling-geofencing) and the [migration guide](MIGRATION_GUIDE.md#swift-package-manager-apps-geofencing-is-now-opt-in).
 
 These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide](MIGRATION_GUIDE.md#migrating-to-v100) for replacements.
@@ -24,13 +23,31 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
 
-### Changed
-
-- **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v100).
-
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0
+
+## 0.7.0 (Unreleased)
+
+### Added
+
+- **Mobile Inbox.** Show the Klaviyo pushes a device has received in an inbox screen you build. The SDK stores the messages on the device and never renders UI. See [Mobile Inbox](README.md#mobile-inbox). ([Mobile Inbox (klaviyo-flutter-sdk#259)](https://github.com/klaviyo/klaviyo-flutter-sdk/pull/259))
+- **Mobile Inbox is opt-in on every platform.** On Android, set `klaviyoIncludeInbox=true` in `android/gradle.properties`. On iOS, set `KLAVIYO_INCLUDE_INBOX=true` in `ios/Podfile` (CocoaPods) or in the build environment (Swift Package Manager), and add `KlaviyoInboxExtension` to your Notification Service Extension. Without the switch, inbox calls throw a `KlaviyoInboxException` with `KlaviyoInboxErrorReason.unavailable`.
+- `fetchInboxPage` returns one page of messages, newest first, with read, archived and `types` filters and cursor paging. `fetchInboxUnreadCount` returns the count for an inbox badge.
+- `updateInboxMessageState`, `updateInboxMessageStatesByIds` and `updateInboxMessageStates` mark one message, a list of IDs, or every message matching an `InboxFilter` as read, unread, archived or unarchived. `clearInbox` removes messages from the device. Read and archived state stay on the device.
+- `trackInboxMessageClick` records a **Clicked Inbox Message** event. The `inboxChanged` stream fires when the inbox may have changed.
+- `InboxMessage` has an envelope and typed `content`: `PushContent` carries a push's actions and custom data, and `UnknownContent` keeps types this version doesn't know.
+
+### Changed
+
+- **Updated native iOS SDK to 5.8.0**. See [klaviyo-swift-sdk 5.8.0](https://github.com/klaviyo/klaviyo-swift-sdk/releases/tag/5.8.0).
+- **Updated native Android SDK to 4.8.0**. See [klaviyo-android-sdk 4.8.0](https://github.com/klaviyo/klaviyo-android-sdk/releases/tag/4.8.0).
+- **iOS: Swift Package Manager is the recommended install path.** It needs Flutter 3.41 or later. CocoaPods keeps working through Klaviyo's CocoaPods source until the May 2027 release; after that, new native iOS fixes ship only through Swift Package Manager. See [iOS Setup](README.md#ios-setup) and the [migration guide](MIGRATION_GUIDE.md#migrating-to-v070).
+- **`KlaviyoProfile` and `KlaviyoEvent` equality now includes `properties`.** `==` and `hashCode` compare `properties` deeply, including nested maps and lists. Two profiles or events that differ only in `properties` used to be equal; now they are not. Null `properties` and an empty map are not equal. The SDK now depends on `package:collection`.
+
+### Fixed
+
+- **Android: Mobile Inbox now stores pushes in minified release builds on AGP 9.** R8 removed the constructor of the inbox's Room database, so inbox pushes displayed but never showed up in the inbox. The plugin now ships a keep rule for it, so apps don't need their own.
 
 ## 0.6.1
 

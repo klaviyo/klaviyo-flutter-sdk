@@ -15,6 +15,7 @@ jobs:
   build-ios:
     runs-on: xcode-27
     env:
+      KLAVIYO_INCLUDE_INBOX: 'true'
       KLAVIYO_INCLUDE_LOCATION: 'true'
     defaults:
       run:
