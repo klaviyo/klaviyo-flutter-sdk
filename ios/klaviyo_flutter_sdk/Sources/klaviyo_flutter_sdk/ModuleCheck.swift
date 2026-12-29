@@ -1,3 +1,4 @@
+import Flutter
 import Foundation
 import os
 
@@ -8,6 +9,49 @@ enum ModuleCheck {
         let name: String
         let feature: String
         let isLinked: Bool
+    }
+
+    /// A feature whose methods return an error when its module is not in the build.
+    enum Feature {
+        case forms
+        case geofencing
+
+        var error: FlutterError {
+            switch self {
+            case .forms:
+                return Self.error(
+                    code: "FORMS_NOT_AVAILABLE", feature: "In-app forms",
+                    module: "KlaviyoForms", setting: "KLAVIYO_INCLUDE_FORMS"
+                )
+            case .geofencing:
+                return Self.error(
+                    code: "GEOFENCING_NOT_AVAILABLE", feature: "Geofencing",
+                    module: "KlaviyoLocation", setting: "KLAVIYO_INCLUDE_LOCATION"
+                )
+            }
+        }
+
+        private static func error(
+            code: String, feature: String, module: String, setting: String
+        ) -> FlutterError {
+            FlutterError(
+                code: code,
+                message: "\(feature) won't work: the \(module) module is not in this build. " +
+                    "Swift Package Manager: set \(setting) to true in Info.plist, " +
+                    "or as an environment variable for the build. " +
+                    "Then run `rm -rf ~/Library/Caches/org.swift.swiftpm/manifests`, " +
+                    "`flutter clean` and `flutter pub get`, and build again. " +
+                    "CocoaPods: set ENV['\(setting)'] = 'true' in your Podfile, then run pod install.",
+                details: nil
+            )
+        }
+    }
+
+    /// The error for a call to a feature that is not in the build. Also logs it.
+    static func unavailableError(_ feature: Feature) -> FlutterError {
+        let error = feature.error
+        Logger.klaviyoFlutterSDK.error("\(error.message ?? error.code, privacy: .public)")
+        return error
     }
 
     struct Mismatch: Equatable {

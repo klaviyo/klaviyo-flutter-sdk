@@ -22,6 +22,18 @@ class RunnerTests: XCTestCase {
         }
     }
 
+    func testUnavailableErrorNamesTheModuleAndSwitch() {
+        let forms = ModuleCheck.unavailableError(.forms)
+        XCTAssertEqual(forms.code, "FORMS_NOT_AVAILABLE")
+        XCTAssertTrue(forms.message?.contains("KlaviyoForms") == true)
+        XCTAssertTrue(forms.message?.contains("KLAVIYO_INCLUDE_FORMS") == true)
+
+        let geofencing = ModuleCheck.unavailableError(.geofencing)
+        XCTAssertEqual(geofencing.code, "GEOFENCING_NOT_AVAILABLE")
+        XCTAssertTrue(geofencing.message?.contains("KlaviyoLocation") == true)
+        XCTAssertTrue(geofencing.message?.contains("KLAVIYO_INCLUDE_LOCATION") == true)
+    }
+
     func testPushDataRequiresKlaviyoMarker() {
         let cases: [([AnyHashable: Any], Bool)] = [
             (["_k": ["c": "silent"], "aps": ["content-available": 1]], true),

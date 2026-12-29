@@ -336,13 +336,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "Make sure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "startFormsPreview":
@@ -360,13 +354,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "Make sure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "handleFormsPreviewLink":
@@ -385,13 +373,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(KlaviyoSDK().handleFormsPreviewLink(link))
             }
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "Make sure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "endFormsPreview":
@@ -401,13 +383,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "Make sure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "unregisterFromInAppForms":
@@ -418,13 +394,7 @@ extension KlaviyoFlutterSdkPlugin {
             }
             result(nil)
             #else
-            result(FlutterError(
-                code: "FORMS_NOT_AVAILABLE",
-                message: "In-App Forms requires the forms module. " +
-                    "Make sure KLAVIYO_INCLUDE_FORMS is not set to 'false' in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.forms))
             #endif
 
         case "registerGeofencing":
@@ -434,13 +404,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(nil)
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "Set KLAVIYO_INCLUDE_LOCATION=true in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "unregisterGeofencing":
@@ -450,13 +414,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(nil)
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "Set KLAVIYO_INCLUDE_LOCATION=true in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "getCurrentGeofences":
@@ -474,13 +432,7 @@ extension KlaviyoFlutterSdkPlugin {
                 result(["geofences": geofencesArray])
             }
             #else
-            result(FlutterError(
-                code: "GEOFENCING_NOT_AVAILABLE",
-                message: "Geofencing requires the location module. " +
-                    "Set KLAVIYO_INCLUDE_LOCATION=true in your Podfile (CocoaPods) " +
-                    "or in the build environment (Swift Package Manager).",
-                details: nil
-            ))
+            result(ModuleCheck.unavailableError(.geofencing))
             #endif
 
         case "setLoggingEnabled":
