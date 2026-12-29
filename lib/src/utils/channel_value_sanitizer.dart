@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 
-final Logger _logger = Logger('KlaviyoSDK');
+import 'klaviyo_logger.dart';
+
+final Logger _logger = klaviyoLogger;
 
 /// Returns a copy of [properties] that the platform channel's
 /// `StandardMessageCodec` can encode.

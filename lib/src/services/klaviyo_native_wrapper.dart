@@ -12,6 +12,7 @@ import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
 import '../utils/channel_value_sanitizer.dart';
+import '../utils/klaviyo_logger.dart';
 import '../utils/profile_payload.dart';
 import 'package:logging/logging.dart';
 
@@ -31,7 +32,7 @@ class KlaviyoNativeWrapper {
 
   KlaviyoNativeWrapper._internal();
 
-  final Logger _logger = Logger('KlaviyoSDK');
+  final Logger _logger = klaviyoLogger;
   bool _isInitialized = false;
   bool _eventListenerAttached = false;
 
