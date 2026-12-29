@@ -3,7 +3,7 @@ import 'package:logging/logging.dart';
 import 'inbox_message.dart';
 
 /// One page of inbox messages, newest first.
-class InboxPage {
+final class InboxPage {
   static final Logger _logger = Logger('KlaviyoSDK');
 
   /// The messages on this page.

@@ -48,7 +48,7 @@ sealed class InboxContent {
 }
 
 /// The content of a delivered push.
-class PushContent extends InboxContent {
+final class PushContent extends InboxContent {
   /// The full title, for a detail view. [InboxMessage.title] is the list
   /// row's and may be a preview.
   final String? title;
@@ -181,7 +181,7 @@ class PushContent extends InboxContent {
 ///
 /// The raw type string and its JSON are kept verbatim, so a host can still
 /// show or forward the message.
-class UnknownContent extends InboxContent {
+final class UnknownContent extends InboxContent {
   /// The type string exactly as the message carried it.
   final String rawType;
 
@@ -230,7 +230,7 @@ class UnknownContent extends InboxContent {
 }
 
 /// The media a push carried.
-class InboxMedia {
+final class InboxMedia {
   /// The media URL.
   final String url;
 
@@ -276,7 +276,7 @@ class InboxMedia {
 /// * iOS fills the four fields as the push set them.
 /// * Android gives the push's notification count, in [notificationCount], and
 ///   leaves the other fields null.
-class InboxBadge {
+final class InboxBadge {
   /// iOS only: the push's `aps.badge`.
   final int? apsBadge;
 

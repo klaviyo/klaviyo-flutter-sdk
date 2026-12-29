@@ -1,7 +1,7 @@
 import 'inbox_destination.dart';
 
 /// A button on an inbox message.
-class InboxAction {
+final class InboxAction {
   /// Identifies the selected button for metrics.
   final String id;
 

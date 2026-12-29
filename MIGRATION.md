@@ -14,8 +14,8 @@ one pass.
 > **Compatibility note:** The `Klaviyo` bridge class (`Klaviyo.instance`) was
 > removed in version 1.0 of `klaviyo_flutter_sdk`, so the minimal migration
 > only works on 0.x. On 1.0 or later, do the [full migration](#full-migration).
-> The deprecated `KlaviyoProfile` parameters (`id`, `address1`, `latitude` and
-> the other flat location fields) remain until 2.0.
+> 1.0 also removed the deprecated `KlaviyoProfile` parameters (`id`,
+> `address1`, `latitude` and the other flat location fields).
 
 ---
 
@@ -102,7 +102,7 @@ it. On 1.0 it no longer exists, so remove it.
 
 This section walks through every API change from the community SDK to the
 official SDK. After completing these steps, your code will have zero deprecation
-warnings, compiles against 1.0, and is ready for version 2.0.
+warnings on 0.x and will compile against 1.0.
 
 ### Entry point
 
@@ -350,8 +350,8 @@ await KlaviyoSDK().setProfileAttribute('plan', 'premium');
 ### `KlaviyoProfile` model
 
 The community SDK's `KlaviyoProfile` class differs from the official SDK in two
-ways. Both are handled by deprecated compatibility parameters, but here's how
-to do a clean migration:
+ways. On 0.x, deprecated compatibility parameters accept the old shape. 1.0
+removed them, so make these changes before upgrading:
 
 **`id` → `externalId`:**
 
@@ -389,8 +389,8 @@ final profile = KlaviyoProfile(
 
 > **Type change:** The community SDK stored `latitude` and `longitude` as
 > `String?` on `KlaviyoProfile`. The official SDK's `KlaviyoLocation` uses
-> `double?`. The deprecated compatibility parameters accept strings and parse
-> them internally, but the clean migration should use doubles directly.
+> `double?`. On 0.x the deprecated compatibility parameters accept strings and
+> parse them. On 1.0, pass doubles.
 
 ### Badge count
 
