@@ -5,16 +5,16 @@
 /// For CTA-specific data, match on [FormCtaClicked] to access
 /// [FormCtaClicked.buttonLabel] and [FormCtaClicked.deepLinkUrl].
 ///
-/// Example usage with exhaustive pattern matching:
+/// Example usage with pattern matching:
 /// ```dart
 /// klaviyo.onFormLifecycleEvent.listen((event) {
 ///   switch (event) {
 ///     case FormShown():
 ///       print('Form shown: ${event.formId}');
-///     case FormDismissed():
-///       print('Form dismissed: ${event.formId}');
 ///     case FormCtaClicked():
 ///       print('CTA clicked: ${event.buttonLabel}');
+///     default:
+///       print('Form event: ${event.formId}');
 ///   }
 /// });
 /// ```
