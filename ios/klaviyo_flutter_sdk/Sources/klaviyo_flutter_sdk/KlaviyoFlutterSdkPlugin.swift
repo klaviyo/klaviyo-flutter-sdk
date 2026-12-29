@@ -167,15 +167,12 @@ extension KlaviyoFlutterSdkPlugin {
                 return
             }
             guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                result(FlutterError(
-                    code: "INVALID_API_KEY",
-                    message: "apiKey must not be empty or whitespace",
-                    details: nil
-                ))
+                Logger.klaviyoFlutterSDK.error("Ignored initialize: the API key is blank")
+                result(false)
                 return
             }
             KlaviyoSDK().initialize(with: apiKey)
-            result(nil)
+            result(true)
 
         case "setProfile":
             guard let args = call.arguments as? [String: Any],

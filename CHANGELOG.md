@@ -5,7 +5,6 @@
 ### Breaking
 
 - **iOS: minimum deployment target raised from 13.0 to 15.0** — `Package.swift` and the podspec now declare iOS 15.0, matching the README. Apps must set their iOS deployment target to 15.0 or higher. iOS 15 runs on every device that runs iOS 13 (iPhone 6s and newer), so no devices are dropped. The plugin's iOS 13 code paths are gone; logging that used to be skipped below iOS 14 now always runs.
-- **`KlaviyoSDK.initialize` now throws on an empty or whitespace-only API key.** It throws a `KlaviyoException` with code `INVALID_API_KEY` before calling the native SDK, and `isInitialized` keeps its previous value. Before, the call looked successful. On Android it also saved the empty key for background pushes, replacing a good key saved earlier, so later background push handlers ran without initializing Klaviyo. Keys with surrounding whitespace that aren't blank are passed through unchanged.
 
 These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide](MIGRATION_GUIDE.md#migrating-to-v100) for replacements.
 
@@ -22,6 +21,10 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`InAppFormConfig.copyWith` no longer takes `isInfinite`.** Passing a duration makes the copy finite, a call with no arguments keeps the original timeout (including infinite), and `InAppFormConfig.infinite()` makes an infinite config. The `isInfinite` getter stays.
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
+
+### Fixed
+
+- **`KlaviyoSDK.initialize` ignores an empty or whitespace-only API key.** It logs an error and keeps any earlier key. `isInitialized` now stays `false` after a blank first call; in 0.7.0 it became `true`. On Android, a blank key no longer replaces the key saved for background pushes.
 
 ### Platform Support
 

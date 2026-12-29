@@ -70,21 +70,15 @@ class KlaviyoSDK {
   /// Can be called multiple times to re-initialize with a different API key,
   /// matching native Android and iOS SDK behavior.
   ///
-  /// Throws a [KlaviyoException] with code `INVALID_API_KEY` if [apiKey] is
-  /// empty or only whitespace. The native SDK is not called, and
-  /// [isInitialized] keeps its previous value.
+  /// If [apiKey] is empty or only whitespace, the plugin logs an error to
+  /// Logcat or the Xcode console and changes nothing: an earlier key stays in
+  /// effect, and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
-    if (apiKey.trim().isEmpty) {
-      throw const KlaviyoException(
-        'apiKey must not be empty or whitespace',
-        code: 'INVALID_API_KEY',
-      );
-    }
     try {
-      await _nativeWrapper.initialize(apiKey: apiKey);
-
-      _isInitialized = true;
-      _logger.info('Klaviyo SDK initialized successfully');
+      if (await _nativeWrapper.initialize(apiKey: apiKey)) {
+        _isInitialized = true;
+        _logger.info('Klaviyo SDK initialized successfully');
+      }
 
       return this;
     } catch (e) {

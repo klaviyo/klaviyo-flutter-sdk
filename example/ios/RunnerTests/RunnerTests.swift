@@ -90,6 +90,16 @@ class RunnerTests: XCTestCase {
         plugin.backgroundChannel?.invokeMethod("handleBackgroundPushData", arguments: nil)
         XCTAssertEqual(second.binaryMessenger.sentChannels, ["klaviyo_sdk_background"])
     }
+
+    func testInitializeIgnoresBlankKey() {
+        for apiKey in ["", " \n\t"] {
+            var reply: Any?
+            KlaviyoFlutterSdkPlugin.shared.handle(
+                FlutterMethodCall(methodName: "initialize", arguments: ["apiKey": apiKey])
+            ) { reply = $0 }
+            XCTAssertEqual(reply as? Bool, false, "Key: \(apiKey.debugDescription)")
+        }
+    }
 }
 
 private final class TestRegistrar: NSObject, FlutterPluginRegistrar {

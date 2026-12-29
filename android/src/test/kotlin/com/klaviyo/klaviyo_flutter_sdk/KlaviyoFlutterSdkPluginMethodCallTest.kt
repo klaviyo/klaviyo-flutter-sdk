@@ -456,16 +456,37 @@ class KlaviyoFlutterSdkPluginMethodCallTest {
     }
 
     @Test
-    fun `initialize rejects a missing, empty or whitespace key without initializing or saving it`() {
-        mockkObject(BackgroundPushDataStore)
+    fun `initialize reports INIT_ERROR when the key is missing`() {
+        call("initialize", emptyMap())
 
-        listOf(emptyMap(), mapOf("apiKey" to ""), mapOf("apiKey" to "  \n\t")).forEach { args ->
-            call("initialize", args)
+        verify { result.error("INIT_ERROR", "Failed to initialize Klaviyo", any()) }
+    }
+
+    @Test
+    fun `initialize ignores a blank key, before and after a good one`() {
+        val context = mockk<Context>(relaxed = true)
+        KlaviyoFlutterSdkPlugin::class.java.getDeclaredField("applicationContext").apply {
+            isAccessible = true
+            set(plugin, context)
         }
+        every { Klaviyo.initialize(any(), any()) } returns Klaviyo
+        mockkObject(BackgroundPushDataStore)
+        every { BackgroundPushDataStore.saveApiKey(any(), any()) } returns Unit
 
-        verify(exactly = 3) { result.error("INVALID_API_KEY", any(), null) }
-        verify(exactly = 0) { Klaviyo.initialize(any(), any()) }
-        verify(exactly = 0) { BackgroundPushDataStore.saveApiKey(any(), any()) }
-        verify(exactly = 0) { result.success(any()) }
+        listOf("", " \n\t", " KEY ", "", " \n\t").forEach { call("initialize", mapOf("apiKey" to it)) }
+
+        verify(exactly = 1) { Klaviyo.initialize(any(), any()) }
+        verify(exactly = 1) { Klaviyo.initialize(" KEY ", context) }
+        verify(exactly = 1) { BackgroundPushDataStore.saveApiKey(any(), any()) }
+        verify(exactly = 1) { BackgroundPushDataStore.saveApiKey(context, " KEY ") }
+        verify(exactly = 4) { log.error("Ignored initialize: the API key is blank", any()) }
+        verifyOrder {
+            result.success(false)
+            result.success(false)
+            result.success(true)
+            result.success(false)
+            result.success(false)
+        }
+        verify(exactly = 0) { result.error(any(), any(), any()) }
     }
 }

@@ -1,63 +1,58 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klaviyo_flutter_sdk/klaviyo_flutter_sdk.dart';
+import 'package:klaviyo_flutter_sdk/src/services/klaviyo_native_wrapper.dart';
+import 'package:logging/logging.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const methodChannel = MethodChannel('klaviyo_sdk');
-  final initializeKeys = <String?>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   setUp(() {
-    initializeKeys.clear();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(methodChannel, (call) async {
-      if (call.method == 'initialize') {
-        initializeKeys.add((call.arguments as Map)['apiKey'] as String?);
-      }
-      return null;
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      if (call.method != 'initialize') return null;
+      final apiKey = (call.arguments as Map)['apiKey'] as String;
+      return apiKey.trim().isNotEmpty;
     });
   });
 
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(methodChannel, null);
-  });
+  tearDown(() => messenger.setMockMethodCallHandler(methodChannel, null));
 
-  final invalidApiKey =
-      isA<KlaviyoException>().having((e) => e.code, 'code', 'INVALID_API_KEY');
+  void expectInitialized(bool expected) {
+    expect(KlaviyoSDK().isInitialized, expected);
+    expect(KlaviyoNativeWrapper().isInitialized, expected);
+  }
 
   test(
-      'a blank first call throws, skips native and leaves the SDK uninitialized',
+      'a blank key leaves isInitialized unchanged, before and after a good key',
       () async {
-    for (final key in ['', '   ', '\n\t ']) {
-      await expectLater(
-        KlaviyoSDK().initialize(apiKey: key),
-        throwsA(invalidApiKey),
-      );
+    final messages = <String>[];
+    final subscription =
+        Logger.root.onRecord.listen((record) => messages.add(record.message));
+    addTearDown(subscription.cancel);
+    const successMessage = 'Klaviyo SDK initialized successfully';
+
+    for (final key in ['', ' \n\t']) {
+      await KlaviyoSDK().initialize(apiKey: key);
+      expectInitialized(false);
     }
-    expect(KlaviyoSDK().isInitialized, isFalse);
-    expect(initializeKeys, isEmpty);
-
-    await KlaviyoSDK().initialize(apiKey: 'GOOD_KEY');
-    expect(KlaviyoSDK().isInitialized, isTrue);
-    expect(initializeKeys, ['GOOD_KEY']);
-  });
-
-  test('a blank call after a good one keeps the SDK initialized', () async {
-    await KlaviyoSDK().initialize(apiKey: 'GOOD_KEY');
-    initializeKeys.clear();
-
+    expect(messages, isNot(contains(successMessage)));
     await expectLater(
-      KlaviyoSDK().initialize(apiKey: ' '),
-      throwsA(invalidApiKey),
+      KlaviyoSDK().setEmail('a@example.com'),
+      throwsA(isA<KlaviyoException>()),
     );
-    expect(KlaviyoSDK().isInitialized, isTrue);
-    expect(initializeKeys, isEmpty);
-  });
 
-  test('a valid key is passed to native unchanged', () async {
-    await KlaviyoSDK().initialize(apiKey: ' ABC123 ');
-    expect(initializeKeys, [' ABC123 ']);
+    await KlaviyoSDK().initialize(apiKey: 'KEY');
+    expectInitialized(true);
+    expect(messages.where((m) => m == successMessage), hasLength(1));
+
+    for (final key in ['', ' \n\t']) {
+      await KlaviyoSDK().initialize(apiKey: key);
+      expectInitialized(true);
+    }
+    expect(messages.where((m) => m == successMessage), hasLength(1));
   });
 }

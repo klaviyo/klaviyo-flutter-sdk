@@ -17,10 +17,6 @@ The plugin now requires iOS 15.0 or later; 0.x declared 13.0. Builds fail if you
 
 iOS 15 supports the same devices as iOS 13 (iPhone 6s and newer), so this doesn't drop any devices. Flutter itself requires iOS 15 as of 3.47.
 
-### `initialize` rejects a blank API key
-
-`KlaviyoSDK().initialize` now throws a `KlaviyoException` with code `INVALID_API_KEY` when `apiKey` is empty or only whitespace. In 0.x the call appeared to succeed. If your key can be blank, for example when it comes from a build variable that isn't set, check it before you call `initialize`, or catch the exception.
-
 ### API removals
 
 1.0 removes APIs deprecated in 0.6.0 and additional APIs listed below. Fix the 0.6.0 deprecation warnings, then work through the table.

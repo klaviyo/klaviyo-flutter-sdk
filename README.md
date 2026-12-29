@@ -106,7 +106,7 @@ void main() async {
 }
 ```
 
-`initialize` throws a `KlaviyoException` with code `INVALID_API_KEY` if the API key is empty or only whitespace. The native SDK isn't called and nothing is saved, so an earlier successful `initialize` stays in effect. Other failures throw a `KlaviyoException` with no code.
+If the API key is empty or only whitespace, `initialize` logs an error to Logcat or the Xcode console and changes nothing, so an earlier key stays in effect.
 
 ## Platform Setup
 
@@ -1651,7 +1651,6 @@ The SDK throws `KlaviyoException`, and adds it as the error on its streams. It c
 | `code` | When |
 |--------|------|
 | `PUSH_TOKEN_ERROR` | Push token registration failed. Delivered as an error on `onPushToken`. |
-| `INVALID_API_KEY` | `initialize` was called with an empty or whitespace-only API key. |
 | `INBOX_STORAGE_FAILURE` | The on-device inbox store could not complete a Mobile Inbox call. |
 | `INBOX_INVALID_CURSOR` | A Mobile Inbox cursor was malformed, or was used with different filters or `types`. |
 | `INBOX_UNAVAILABLE` | Mobile Inbox is not included in this build. See [Mobile Inbox](#mobile-inbox). |
