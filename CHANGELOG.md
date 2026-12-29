@@ -20,7 +20,13 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **The public package exports only `AuthTokenProvider` from `auth_token.dart`.** `ClassifiedProviderError`, `classifyAuthTokenProviderError` and `parseAuthTokenRequestedEventId` are internal.
 - **`InAppFormConfig.copyWith` no longer takes `isInfinite`.** Passing a duration makes the copy finite, a call with no arguments keeps the original timeout (including infinite), and `InAppFormConfig.infinite()` makes an infinite config. The `isInfinite` getter stays.
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
+- **The deprecated `KlaviyoProfile` constructor parameters `id`, `address1`, `address2`, `region`, `latitude` and `longitude` are removed.** Use `externalId`, and pass address and coordinates through `location: KlaviyoLocation(...)`. `KlaviyoLocation.latitude` and `longitude` are `double`, not `String`.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
+- **The Mobile Inbox data classes are now `final`.** `InboxMessage`, `InboxMessageDelivery`, `InboxMessageState`, `InboxPage`, `InboxFilter`, `InboxAction`, `InboxBadge`, `InboxMedia`, `InboxDestination`, `InboxDestinationType`, `PushContent`, `UnknownContent` and `KlaviyoInboxException` can no longer be extended or implemented outside the package. Construct them instead.
+
+### Bug Fixes
+
+- **iOS: `onPushOpened` and `getInitialPushNotification()` now receive only Klaviyo notification taps, as on Android.** Before, taps on other providers' pushes and local notifications also reached them, so apps had to filter with `isKlaviyoNotification`. Klaviyo open tracking was not affected. Keep forwarding every `didReceive` response to the plugin.
 
 ### Fixed
 

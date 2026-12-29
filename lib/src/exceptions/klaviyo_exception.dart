@@ -55,7 +55,7 @@ enum KlaviyoInboxErrorReason {
 /// Carries a [reason] so a caller can distinguish a recoverable problem (an
 /// invalid cursor — restart paging from the first page) from one that is not
 /// (the store failed).
-class KlaviyoInboxException extends KlaviyoException {
+final class KlaviyoInboxException extends KlaviyoException {
   /// The mapped reason for the failure.
   final KlaviyoInboxErrorReason reason;
 
