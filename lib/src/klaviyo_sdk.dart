@@ -22,6 +22,7 @@ import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
 import 'services/background_push_data.dart';
 import 'services/klaviyo_native_wrapper.dart';
+import 'utils/log_setup_error.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
@@ -74,7 +75,7 @@ class KlaviyoSDK {
   /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
     if (apiKey.trim().isEmpty) {
-      _logger.severe('Ignored initialize because the API key is blank');
+      logSetupError('Ignored initialize because the API key is blank');
       return this;
     }
 
