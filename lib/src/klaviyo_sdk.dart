@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show debugPrint, TargetPlatform, defaultTargetPlatform;
 import 'package:meta/meta.dart';
 
 import 'models/klaviyo_profile.dart';
@@ -70,15 +70,23 @@ class KlaviyoSDK {
   /// Can be called multiple times to re-initialize with a different API key,
   /// matching native Android and iOS SDK behavior.
   ///
-  /// If [apiKey] is empty or only whitespace, the plugin logs an error to
-  /// Logcat or the Xcode console and changes nothing: an earlier key stays in
-  /// effect, and [isInitialized] keeps its value.
+  /// If [apiKey] is empty or only whitespace, this logs an error and changes
+  /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
-    try {
-      if (await _nativeWrapper.initialize(apiKey: apiKey)) {
-        _isInitialized = true;
-        _logger.info('Klaviyo SDK initialized successfully');
+    if (apiKey.trim().isEmpty) {
+      if (_logger.isLoggable(Level.SEVERE)) {
+        debugPrint(
+          '[Klaviyo] Error: Ignored initialize because the API key is blank',
+        );
       }
+      return this;
+    }
+
+    try {
+      await _nativeWrapper.initialize(apiKey: apiKey);
+
+      _isInitialized = true;
+      _logger.info('Klaviyo SDK initialized successfully');
 
       return this;
     } catch (e) {

@@ -107,10 +107,7 @@ class KlaviyoNativeWrapper {
       _pushDataController.stream;
 
   /// Initialize the native SDK wrapper
-  ///
-  /// Returns false, leaving [isInitialized] unchanged, if native code ignored a
-  /// blank [apiKey].
-  Future<bool> initialize({required String apiKey}) async {
+  Future<void> initialize({required String apiKey}) async {
     try {
       // Set up event listener only once — re-subscribing would cause duplicate
       // events or orphaned subscriptions. Use a dedicated flag rather than
@@ -121,12 +118,9 @@ class KlaviyoNativeWrapper {
       }
 
       // Always forward to native — allows re-initialization with a new API key
-      final initialized =
-          await _channel.invokeMethod<bool>('initialize', {'apiKey': apiKey});
-      if (initialized == false) return false;
+      await _channel.invokeMethod('initialize', {'apiKey': apiKey});
 
       _isInitialized = true;
-      return true;
     } catch (e) {
       throw KlaviyoException('Failed to initialize native SDK: $e');
     }

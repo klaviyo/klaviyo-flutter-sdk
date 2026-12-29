@@ -106,7 +106,7 @@ void main() async {
 }
 ```
 
-If the API key is empty or only whitespace, `initialize` logs an error to Logcat or the Xcode console and changes nothing, so an earlier key stays in effect.
+If the API key is empty or only whitespace, `initialize` logs an error and changes nothing, so an earlier key stays in effect.
 
 ## Platform Setup
 

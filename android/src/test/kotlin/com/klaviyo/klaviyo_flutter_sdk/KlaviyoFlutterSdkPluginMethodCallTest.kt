@@ -461,32 +461,4 @@ class KlaviyoFlutterSdkPluginMethodCallTest {
 
         verify { result.error("INIT_ERROR", "Failed to initialize Klaviyo", any()) }
     }
-
-    @Test
-    fun `initialize ignores a blank key, before and after a good one`() {
-        val context = mockk<Context>(relaxed = true)
-        KlaviyoFlutterSdkPlugin::class.java.getDeclaredField("applicationContext").apply {
-            isAccessible = true
-            set(plugin, context)
-        }
-        every { Klaviyo.initialize(any(), any()) } returns Klaviyo
-        mockkObject(BackgroundPushDataStore)
-        every { BackgroundPushDataStore.saveApiKey(any(), any()) } returns Unit
-
-        listOf("", " \n\t", " KEY ", "", " \n\t").forEach { call("initialize", mapOf("apiKey" to it)) }
-
-        verify(exactly = 1) { Klaviyo.initialize(any(), any()) }
-        verify(exactly = 1) { Klaviyo.initialize(" KEY ", context) }
-        verify(exactly = 1) { BackgroundPushDataStore.saveApiKey(any(), any()) }
-        verify(exactly = 1) { BackgroundPushDataStore.saveApiKey(context, " KEY ") }
-        verify(exactly = 4) { log.error("Ignored initialize: the API key is blank", any()) }
-        verifyOrder {
-            result.success(false)
-            result.success(false)
-            result.success(true)
-            result.success(false)
-            result.success(false)
-        }
-        verify(exactly = 0) { result.error(any(), any(), any()) }
-    }
 }

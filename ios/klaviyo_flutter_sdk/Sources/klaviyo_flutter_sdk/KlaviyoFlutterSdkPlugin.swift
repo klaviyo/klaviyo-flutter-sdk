@@ -166,13 +166,8 @@ extension KlaviyoFlutterSdkPlugin {
                 result(error)
                 return
             }
-            guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                Logger.klaviyoFlutterSDK.error("Ignored initialize: the API key is blank")
-                result(false)
-                return
-            }
             KlaviyoSDK().initialize(with: apiKey)
-            result(true)
+            result(nil)
 
         case "setProfile":
             guard let args = call.arguments as? [String: Any],
