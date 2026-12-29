@@ -1,7 +1,6 @@
 import 'package:logging/logging.dart';
 
 import '../utils/klaviyo_logger.dart';
-
 import 'inbox_message.dart';
 
 /// One page of inbox messages, newest first.
