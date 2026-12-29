@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klaviyo_flutter_sdk/klaviyo_flutter_sdk.dart';
@@ -13,11 +14,15 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final nativeKeys = <String>[];
   final errors = <String>[];
+  final printed = <String?>[];
+  final originalDebugPrint = debugPrint;
   late StreamSubscription<LogRecord> logSubscription;
 
   setUp(() {
     nativeKeys.clear();
     errors.clear();
+    printed.clear();
+    debugPrint = (message, {wrapWidth}) => printed.add(message);
     KlaviyoSDK();
     logSubscription = Logger('KlaviyoSDK')
         .onRecord
@@ -32,6 +37,7 @@ void main() {
   });
 
   tearDown(() async {
+    debugPrint = originalDebugPrint;
     await logSubscription.cancel();
     messenger.setMockMethodCallHandler(methodChannel, null);
   });
@@ -57,9 +63,11 @@ void main() {
     }
     expect(nativeKeys, [' KEY ']);
     expect(errors, [error, error, error, error]);
+    expect(printed, errors);
   });
 
-  test('a blank key logs nothing while SDK logging is disabled', () async {
+  test('a blank key logs and prints nothing while SDK logging is disabled',
+      () async {
     await KlaviyoSDK().setLoggingEnabled(false);
     addTearDown(() => KlaviyoSDK().setLoggingEnabled(true));
 
@@ -67,5 +75,6 @@ void main() {
 
     expect(nativeKeys, isEmpty);
     expect(errors, isEmpty);
+    expect(printed, isEmpty);
   });
 }
