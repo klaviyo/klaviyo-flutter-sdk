@@ -42,6 +42,38 @@ iOS 15 supports the same devices as iOS 13 (iPhone 6s and newer), so this doesn'
 | `ClassifiedProviderError`, `classifyAuthTokenProviderError` and `parseAuthTokenRequestedEventId` | None. These were internal helpers for the auth token bridge. The public package now exports only `AuthTokenProvider` from `auth_token.dart`. |
 | `InAppFormConfig.copyWith(isInfinite: ...)` | Use `InAppFormConfig.infinite()` for an infinite config. Pass `sessionTimeoutDuration` to `copyWith` for a finite one. A `copyWith()` with no arguments keeps an infinite config infinite. |
 | `KlaviyoSDK().apiKey` | None. Keep the key in your own code if you need it after `initialize()`. The native SDKs own that state. |
+| `KlaviyoProfile(id: ...)` | `KlaviyoProfile(externalId: ...)` |
+| `KlaviyoProfile(address1: ...)` | `KlaviyoProfile(location: KlaviyoLocation(address1: ...))` |
+| `KlaviyoProfile(address2: ...)` | `KlaviyoProfile(location: KlaviyoLocation(address2: ...))` |
+| `KlaviyoProfile(region: ...)` | `KlaviyoProfile(location: KlaviyoLocation(region: ...))` |
+| `KlaviyoProfile(latitude: '42.36')` | `KlaviyoProfile(location: KlaviyoLocation(latitude: 42.36))`. The old parameter took a `String`; `KlaviyoLocation.latitude` is a `double`. |
+| `KlaviyoProfile(longitude: '-71.06')` | `KlaviyoProfile(location: KlaviyoLocation(longitude: -71.06))`. The old parameter took a `String`; `KlaviyoLocation.longitude` is a `double`. |
+
+Before and after, for the `KlaviyoProfile` parameters:
+
+```dart
+// Before
+final profile = KlaviyoProfile(
+  id: 'user_123',
+  address1: '123 Main St',
+  region: 'MA',
+  latitude: '42.3601',
+  longitude: '-71.0589',
+);
+
+// After
+final profile = KlaviyoProfile(
+  externalId: 'user_123',
+  location: const KlaviyoLocation(
+    address1: '123 Main St',
+    region: 'MA',
+    latitude: 42.3601,
+    longitude: -71.0589,
+  ),
+);
+```
+
+If your latitude and longitude come in as strings, convert them with `double.tryParse`.
 
 Before and after, for push opens:
 
