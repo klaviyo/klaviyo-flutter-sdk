@@ -1328,7 +1328,7 @@ This includes the full `location` module with Google Play Services and adds the 
    - In CI: set it as an environment variable on the iOS build job.
    - From an app opened from the Dock or Finder, such as Xcode (including Product > Archive), VS Code or Android Studio: these apps don't read your shell profile. Run `launchctl setenv KLAVIYO_INCLUDE_LOCATION true`, then quit and reopen the app. The setting lasts until you restart your Mac. Opening the app from a terminal that has the variable set also works.
    - If the variable is missing from a build, that build leaves geofencing out without a build warning. Geofencing calls then do nothing, and the SDK logs a warning that tells you to set the switch.
-2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting.
+2. After you turn the switch on or off, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. Otherwise Xcode can keep using the old setting. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs.
 
 #### Geofencing Info.plist entries
 
@@ -1362,7 +1362,7 @@ klaviyoIncludeForms=false
 **iOS** — the switch is `KLAVIYO_INCLUDE_FORMS`, for both CocoaPods and Swift Package Manager.
 
 - **CocoaPods:** add `ENV['KLAVIYO_INCLUDE_FORMS'] = 'false'` at the top of `ios/Podfile`, before `flutter_install_all_ios_pods`, then run `pod install` in `ios/`.
-- **Swift Package Manager:** set `KLAVIYO_INCLUDE_FORMS=false` in the environment of every iOS build, the same way as `KLAVIYO_INCLUDE_LOCATION` in [Geofencing on iOS with Swift Package Manager](#geofencing-on-ios-with-swift-package-manager). For Xcode and other apps opened from the Dock or Finder, run `launchctl setenv KLAVIYO_INCLUDE_FORMS false`, then quit and reopen the app. After changing it, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. If the variable is missing from a build, that build includes forms.
+- **Swift Package Manager:** set `KLAVIYO_INCLUDE_FORMS=false` in the environment of every iOS build, the same way as `KLAVIYO_INCLUDE_LOCATION` in [Geofencing on iOS with Swift Package Manager](#geofencing-on-ios-with-swift-package-manager). For Xcode and other apps opened from the Dock or Finder, run `launchctl setenv KLAVIYO_INCLUDE_FORMS false`, then quit and reopen the app. After changing it, run `flutter clean` and delete your app's folder in `~/Library/Developer/Xcode/DerivedData`. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs. If the variable is missing from a build, that build includes forms.
 
 Without the forms module, forms methods complete without throwing and do nothing. The SDK logs a warning with error code `FORMS_NOT_AVAILABLE` and how to enable the module, through the `KlaviyoSDK` logger from `package:logging`. On Android, the native SDK also logs an error to Logcat. Two methods differ: `handleFormsPreviewLink()` returns `false`, and `startFormsPreview()` logs a generic failure message without the error code.
 

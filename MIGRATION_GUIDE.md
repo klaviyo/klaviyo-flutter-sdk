@@ -102,7 +102,7 @@ Swift Package Manager builds now follow the same `KLAVIYO_INCLUDE_LOCATION` and 
 - **Geofencing is off by default.** If your app uses geofencing, set `KLAVIYO_INCLUDE_LOCATION=true` in the environment of every iOS build. If the variable is missing, the build leaves geofencing out without a build warning, and `registerGeofencing()` only logs a warning and does nothing.
 - **Forms stay on.** To leave them out, set `KLAVIYO_INCLUDE_FORMS=false`.
 
-Set the variable on the command line (`KLAVIYO_INCLUDE_LOCATION=true flutter build ios`), on your CI job, or with `launchctl setenv` for Xcode and other apps opened from the Dock. Then run `flutter clean` and delete your app's DerivedData folder. See [Enabling Geofencing](README.md#enabling-geofencing) for the full steps.
+Set the variable on the command line (`KLAVIYO_INCLUDE_LOCATION=true flutter build ios`), on your CI job, or with `launchctl setenv` for Xcode and other apps opened from the Dock. Then run `flutter clean` and delete your app's DerivedData folder. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs. See [Enabling Geofencing](README.md#enabling-geofencing) for the full steps.
 
 ## Migrating to v0.7.0
 
