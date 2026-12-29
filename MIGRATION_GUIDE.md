@@ -123,6 +123,10 @@ KlaviyoSDK().onFormLifecycleEvent.listen((event) {
 });
 ```
 
+### The Mobile Inbox classes can no longer be extended or implemented
+
+`InboxMessage`, `InboxMessageDelivery`, `InboxMessageState`, `InboxPage`, `InboxFilter`, `InboxAction`, `InboxBadge`, `InboxMedia`, `InboxDestination`, `InboxDestinationType`, `PushContent`, `UnknownContent` and `KlaviyoInboxException` are now `final`. Code that uses `extends` or `implements` on one of them no longer compiles. Construct the class instead, or wrap it in your own type. In tests, build real instances rather than writing a fake that implements the class.
+
 ### Swift Package Manager is the recommended iOS install path
 
 This step isn't required for 1.0: CocoaPods installs keep working with Klaviyo's CocoaPods source (see [CocoaPods apps: add Klaviyo's CocoaPods source](#cocoapods-apps-add-klaviyos-cocoapods-source)). That source carries native iOS releases until the May 2027 release. After that, new native iOS fixes ship only through Swift Package Manager (SwiftPM), so plan to move. The steps are in [Migrating to v0.7.0](#migrating-to-v070).

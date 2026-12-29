@@ -2,7 +2,7 @@
 ///
 /// The two are independent: archiving a message leaves it read or unread. To
 /// change them, use [InboxMessageStateChange].
-class InboxMessageState {
+final class InboxMessageState {
   /// Whether the message has been read.
   final bool isRead;
 

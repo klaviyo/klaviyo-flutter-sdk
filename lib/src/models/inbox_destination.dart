@@ -5,7 +5,7 @@
 /// type without breaking callers, and an unrecognized value survives the trip
 /// through Dart unchanged. Compare against [openApp], [deepLink] and
 /// [openUrl], or switch on [rawValue].
-class InboxDestinationType {
+final class InboxDestinationType {
   /// The value the native SDKs use for this destination type.
   ///
   /// One of `open_app`, `deep_link` or `open_url` today, but callers must not
@@ -42,7 +42,7 @@ class InboxDestinationType {
 ///
 /// The SDK never opens a destination on its own: the host performs the
 /// navigation.
-class InboxDestination {
+final class InboxDestination {
   /// What the tap does.
   final InboxDestinationType type;
 

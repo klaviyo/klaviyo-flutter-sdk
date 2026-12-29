@@ -11,7 +11,9 @@ DateTime? epochMillisToUtc(dynamic value) {
   final int? millis;
   if (value is int) {
     millis = value;
-  } else if (value is double && value == value.truncateToDouble()) {
+  } else if (value is double &&
+      value.isFinite &&
+      value == value.truncateToDouble()) {
     millis = value.toInt();
   } else {
     return null;

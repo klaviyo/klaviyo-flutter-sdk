@@ -22,6 +22,7 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **The deprecated `KlaviyoProfile` constructor parameters `id`, `address1`, `address2`, `region`, `latitude` and `longitude` are removed.** Use `externalId`, and pass address and coordinates through `location: KlaviyoLocation(...)`. `KlaviyoLocation.latitude` and `longitude` are `double`, not `String`.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
+- **The Mobile Inbox data classes are now `final`.** `InboxMessage`, `InboxMessageDelivery`, `InboxMessageState`, `InboxPage`, `InboxFilter`, `InboxAction`, `InboxBadge`, `InboxMedia`, `InboxDestination`, `InboxDestinationType`, `PushContent`, `UnknownContent` and `KlaviyoInboxException` can no longer be extended or implemented outside the package. Construct them instead.
 
 ### Platform Support
 
