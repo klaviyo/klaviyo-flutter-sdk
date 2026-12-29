@@ -1374,16 +1374,6 @@ final enabled = await KlaviyoSDK().isLoggingEnabled(); // read current state
 
 Both methods can be called before `initialize()` — useful for suppressing logs emitted during SDK startup. `isLoggingEnabled()` reports the native SDK's current logging state, and both methods throw a `KlaviyoException` if the native call fails.
 
-Warnings and errors from the SDK's Dart code print to the console by default, in debug and release, as `[Klaviyo] Warning: ...` or `[Klaviyo] Error: ...`. They come from the `KlaviyoSDK` logger in [`package:logging`](https://pub.dev/packages/logging). To collect them, with the info messages, in your own logging, listen to it:
-
-```dart
-Logger('KlaviyoSDK').onRecord.listen((record) {
-  myLogger.log(record.level.name, record.message); // your own logging
-});
-```
-
-If your listener also prints to the console, skip the records the SDK already prints: `if (record.loggerName == 'KlaviyoSDK' && record.level >= Level.WARNING) return;`. `setLoggingEnabled(false)` stops both the console output and your listener from getting these records. On Android, the isolate that runs your background push handler follows the native switch, which it reads at each push.
-
 Platform notes:
 
 - **iOS**: The toggle does not affect `KlaviyoSwiftExtension` (used for rich push), which runs in a separate app-extension process.

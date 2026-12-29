@@ -13,6 +13,7 @@ void main() {
   final log = <MethodCall>[];
   final responses = <String, Object? Function(MethodCall)>{};
   final warnings = <String>[];
+  final messages = <String>[];
   MockStreamHandlerEventSink? eventSink;
 
   final sdk = KlaviyoSDK();
@@ -31,6 +32,7 @@ void main() {
       MockStreamHandler.inline(onListen: (_, events) => eventSink = events),
     );
     Logger('KlaviyoSDK').onRecord.listen((record) {
+      messages.add(record.message);
       if (record.level == Level.WARNING) warnings.add(record.message);
     });
   });
@@ -39,6 +41,7 @@ void main() {
     log.clear();
     responses.clear();
     warnings.clear();
+    messages.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methodChannel, (call) async {
       log.add(call);
@@ -402,6 +405,22 @@ void main() {
       await pumpEventQueue();
 
       expect(warnings, ['Failed to handle universal tracking link']);
+    });
+
+    test('keeps the link out of every log message', () async {
+      const link = 'https://trk.example.com/u/secret-token';
+      for (final reply in <Object? Function(MethodCall)>[
+        (_) => true,
+        (_) => false,
+        (_) => throw PlatformException(code: 'E', message: link, details: link),
+      ]) {
+        responses['handleUniversalTrackingLink'] = reply;
+        expect(sdk.handleUniversalTrackingLink(link), isTrue);
+        await pumpEventQueue();
+      }
+
+      expect(messages, isNotEmpty);
+      expect(messages.where((m) => m.contains('secret-token')), isEmpty);
     });
 
     test('a null native result counts as a rejection', () async {

@@ -26,7 +26,6 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 ### Bug Fixes
 
-- **The SDK's Dart warnings and errors now print to the console by default**, in debug and release, as `[Klaviyo] Warning: ...` and `[Klaviyo] Error: ...`. Before, nothing printed unless the app listened to the `KlaviyoSDK` logger. If your app already prints these records from its own listener, they now show twice: skip the `KlaviyoSDK` records at warning and above in your listener. `setLoggingEnabled(false)` still silences them. See [SDK Logging](README.md#sdk-logging).
 - **iOS: `onPushOpened` and `getInitialPushNotification()` now receive only Klaviyo notification taps, as on Android.** Before, taps on other providers' pushes and local notifications also reached them, so apps had to filter with `isKlaviyoNotification`. Klaviyo open tracking was not affected. Keep forwarding every `didReceive` response to the plugin.
 
 ### Platform Support

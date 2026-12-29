@@ -25,7 +25,6 @@ import 'services/klaviyo_native_wrapper.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
-import 'utils/klaviyo_logger.dart';
 
 /// Main Klaviyo SDK class for Flutter applications
 /// This SDK acts as a thin wrapper around the native Klaviyo SDKs
@@ -35,14 +34,22 @@ class KlaviyoSDK {
 
   /// Returns the shared [KlaviyoSDK] instance.
   factory KlaviyoSDK() => _instance;
-  KlaviyoSDK._internal();
+  KlaviyoSDK._internal() {
+    // Required for per-logger level control. This is a global setting in
+    // package:logging — without it, _logger.level is ignored and all loggers
+    // share the root logger's level. Setting it to true is additive and is
+    // the standard pattern for Dart libraries that manage their own log level.
+    hierarchicalLoggingEnabled = true;
+    _logger.level = _defaultLogLevel;
+  }
 
   // Native wrapper service — singleton, safe to construct eagerly
   final KlaviyoNativeWrapper _nativeWrapper = KlaviyoNativeWrapper();
-  final Logger _logger = klaviyoLogger;
+  final Logger _logger = Logger('KlaviyoSDK');
 
   // State
   bool _isInitialized = false;
+  static final Level _defaultLogLevel = Level.INFO;
 
   // A single, permanent subscription to native `auth_token_requested` events,
   // attached lazily on first registration and never cancelled. The events flow
@@ -584,7 +591,7 @@ class KlaviyoSDK {
     // since this is a synchronous operation from the caller's perspective
     _nativeWrapper.handleUniversalTrackingLink(url).then((isKlaviyoLink) {
       if (isKlaviyoLink) {
-        _logger.info('Link $url handled by native layer');
+        _logger.info('Link handled by native layer');
       } else {
         _logger.warning('Link rejected by native SDK');
       }
@@ -651,7 +658,7 @@ class KlaviyoSDK {
 
     // Only mirror the state on the Dart side once the native call succeeds,
     // so Dart and native logging can't disagree after a failure.
-    setKlaviyoLoggingEnabled(enabled);
+    _logger.level = enabled ? _defaultLogLevel : Level.OFF;
   }
 
   /// Whether native SDK logging is currently enabled.
