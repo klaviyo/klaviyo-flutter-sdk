@@ -108,6 +108,8 @@ void main() async {
 
 If the API key is empty or only whitespace, `initialize` logs an error and changes nothing, so an earlier key stays in effect.
 
+Call `initialize` before other SDK methods. Calls made earlier don't throw; they go to the native SDK, which may ignore them. Both platforms ignore early profile changes. iOS keeps an early push token; Android doesn't. `isInitialized` tells you whether `initialize` has succeeded.
+
 ## Platform Setup
 
 The Flutter plugin depends on the native Swift and Android SDKs, which are automatically installed by the plugin. On Android, required permissions are also automatically added via manifest merging.
@@ -726,6 +728,7 @@ Rules for the handler:
 
 - It must be a top-level or static function annotated with `@pragma('vm:entry-point')`. Otherwise `onBackgroundPushData` throws an `ArgumentError`, or release builds strip the function.
 - It can't touch UI or in-memory app state. On Android it can run in a separate isolate with no widgets.
+- Register it before you call `initialize()`, `registerForPushNotifications()` or `registerAuthTokenProvider()`, or iOS can drop a push that arrives in between.
 - It should finish within about 20 seconds on Android and 25 seconds on iOS. The plugin stops waiting after that, and the OS may suspend or kill the app.
 - On Android, when the handler runs in a headless engine, the plugin initializes Klaviyo with the last API key passed to `initialize()` before your handler runs.
 
@@ -742,7 +745,7 @@ KlaviyoSDK().onPushData.listen((data) {
 
 A visible push with key/value pairs fires twice by design: `onPushData` when it arrives, then `onPushOpened` if the user taps it. A visible push without key/value pairs never fires `onPushData`.
 
-Push data that arrives before your listener subscribes is held in memory and delivered when it does (before `initialize()`, only the most recent one). Nothing survives the process dying.
+Push data that arrives before your listener subscribes is held in memory and delivered when it does (only the most recent one if it arrives before you call `initialize()`, `registerForPushNotifications()` or `registerAuthTokenProvider()`). Nothing survives the process dying.
 
 `KlaviyoPushData.payload` is the full push payload. On Android, FCM data values are strings, so the plugin decodes `_k` and `key_value_pairs` into maps to match iOS; any other JSON-valued field arrives as a string on Android.
 
@@ -1688,7 +1691,7 @@ For iOS-specific troubleshooting, refer to the [iOS SDK documentation](https://g
 
 **Events not in dashboard** — Wait 5-10 minutes for processing. Verify your API key and that a profile is set (email, phone, or external ID) before tracking events. Verify that your Klaviyo account is active.
 
-**"Not initialized" errors** — Call `KlaviyoSDK().initialize()` in `main()` before `runApp()`, and ensure you `await` the call:
+**Early calls have no effect** — Calls made before `initialize()` don't throw, but the native SDK may ignore them. Call `KlaviyoSDK().initialize()` in `main()` before `runApp()`, and ensure you `await` the call:
 ```dart
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();

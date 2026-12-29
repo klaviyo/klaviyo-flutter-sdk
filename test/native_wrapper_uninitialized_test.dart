@@ -1,13 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:klaviyo_flutter_sdk/klaviyo_flutter_sdk.dart';
-import 'package:klaviyo_flutter_sdk/src/services/klaviyo_native_wrapper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const methodChannel = MethodChannel('klaviyo_sdk');
   final log = <MethodCall>[];
+  const nativeNames = {'createEvent': 'trackEvent'};
 
   setUp(() {
     log.clear();
@@ -25,7 +26,7 @@ void main() {
 
   group('KlaviyoSDK before initialize', () {
     final sdk = KlaviyoSDK();
-    final guarded = <String, Future<Object?> Function()>{
+    final methods = <String, Future<Object?> Function()>{
       'setProfile': () => sdk.setProfile(KlaviyoProfile(email: 'a@b.com')),
       'setEmail': () => sdk.setEmail('a@b.com'),
       'setPhoneNumber': () => sdk.setPhoneNumber('+1'),
@@ -54,10 +55,11 @@ void main() {
       'resetProfile': sdk.resetProfile,
     };
 
-    guarded.forEach((name, call) {
-      test('$name throws and makes no native call', () async {
-        await expectLater(call(), throwsA(isA<KlaviyoException>()));
-        expect(log, isEmpty);
+    methods.forEach((name, call) {
+      test('$name does not throw and calls native', () async {
+        await call();
+        expect(log.map((c) => c.method), [nativeNames[name] ?? name]);
+        expect(sdk.isInitialized, isFalse);
       });
     });
 
@@ -76,24 +78,11 @@ void main() {
     });
   });
 
-  group('KlaviyoNativeWrapper before initialize', () {
-    final wrapper = KlaviyoNativeWrapper();
-
-    test('throws KlaviyoException for guarded calls', () async {
-      expect(wrapper.isInitialized, isFalse);
-      await expectLater(
-        wrapper.registerAuthTokenProvider(),
-        throwsA(isA<KlaviyoException>()),
-      );
-      await expectLater(
-        wrapper.respondToAuthTokenRequest('id', jwt: 'jwt'),
-        throwsA(isA<KlaviyoException>()),
-      );
-      await expectLater(
-        wrapper.setBadgeCount(1),
-        throwsA(isA<KlaviyoException>()),
-      );
-      expect(log, isEmpty);
-    });
+  test('setBadgeCount calls native on iOS before initialize', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    KlaviyoSDK().setBadgeCount(1);
+    await pumpEventQueue();
+    expect(log.single.method, 'setBadgeCount');
   });
 }
