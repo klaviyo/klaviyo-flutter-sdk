@@ -102,7 +102,7 @@ it. On 1.0 it no longer exists, so remove it.
 
 This section walks through every API change from the community SDK to the
 official SDK. After completing these steps, your code will have zero deprecation
-warnings, compiles against 1.0, and is ready for version 2.0.
+warnings on 0.x and will compile against 1.0.
 
 ### Entry point
 
