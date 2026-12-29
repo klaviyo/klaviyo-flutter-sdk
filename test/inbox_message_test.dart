@@ -479,6 +479,8 @@ void main() {
         <dynamic>[],
         1.5,
         double.nan,
+        double.infinity,
+        double.negativeInfinity,
         9223372036854775807,
         null,
       ];
@@ -541,6 +543,16 @@ void main() {
       );
       expect(
         InboxMessage.tryFromMap(fullMessageMap()..['sentAt'] = 'soon'),
+        isNull,
+      );
+      expect(
+        InboxMessage.tryFromMap(fullMessageMap()..['sentAt'] = double.infinity),
+        isNull,
+      );
+      expect(
+        InboxMessage.tryFromMap(
+          fullMessageMap()..['sentAt'] = double.negativeInfinity,
+        ),
         isNull,
       );
       expect(

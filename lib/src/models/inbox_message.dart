@@ -7,7 +7,7 @@ import 'inbox_message_state.dart';
 ///
 /// Like [InboxDestinationType], this is a raw-value type rather than a Dart
 /// enum so a later native release can add a delivery without breaking callers.
-class InboxMessageDelivery {
+final class InboxMessageDelivery {
   /// The value the native SDKs use for this delivery.
   ///
   /// One of `captured`, `server` or `external` today, but callers must not
@@ -44,7 +44,7 @@ class InboxMessageDelivery {
 /// This is the normalized shape both native SDKs expose. It carries no raw
 /// APNs/FCM payload and no persistence types: only the fields below, already
 /// mapped by the native layer.
-class InboxMessage {
+final class InboxMessage {
   /// Opaque message ID. Stable for the life of the message.
   final String id;
 
