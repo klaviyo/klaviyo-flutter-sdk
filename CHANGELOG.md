@@ -22,6 +22,10 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 - **`KlaviyoSDK.apiKey` is removed.** The native SDKs own the API key.
 - **Public data classes are now `final`.** `KlaviyoProfile`, `KlaviyoLocation`, `KlaviyoEvent`, `KlaviyoSubscription`, `KlaviyoSubscriptionChannels`, `InAppFormConfig`, `Geofence`, `FormShown`, `FormDismissed`, `FormCtaClicked`, `KlaviyoPushOpened`, `KlaviyoPushButton` and `KlaviyoPushData` can no longer be extended, implemented or mixed in outside the package. Construct them instead. This lets later 1.x releases add fields without breaking your code.
 
+### Fixed
+
+- **`KlaviyoException.code` and `originalError` now carry the native error.** When a native call failed, the Android and iOS plugins sent a code (for example `INVALID_TOKEN` or `INVALID_TOKEN_FORMAT` from `setPushToken`), but the SDK dropped it and threw an exception with `code == null`. `code` is now the native code and `originalError` the `PlatformException`. Messages are unchanged. The [Exceptions](README.md#exceptions) section lists the codes.
+
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0
