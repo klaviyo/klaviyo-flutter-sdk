@@ -72,7 +72,8 @@ class KlaviyoSDK {
   ///
   /// Other methods don't throw when called before this. They go to the native
   /// SDK, which may ignore them. Both platforms ignore early profile changes.
-  /// iOS keeps an early push token; Android doesn't.
+  /// iOS keeps an early push token and early forms and geofencing
+  /// registrations. Android logs an error and drops all three.
   ///
   /// If [apiKey] is empty or only whitespace, this logs an error and changes
   /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
