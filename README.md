@@ -106,8 +106,6 @@ void main() async {
 }
 ```
 
-If the API key is empty or only whitespace, `initialize` logs an error and changes nothing, so an earlier key stays in effect.
-
 Call `initialize` before other SDK methods. Calls made earlier don't throw; they go to the native SDK, which may ignore them. Both platforms ignore early profile changes. iOS keeps an early push token and starts forms and geofencing you registered early once `initialize` succeeds. Android logs an error and drops all three, so call those methods again after `initialize`. `isInitialized` tells you whether `initialize` has succeeded.
 
 ## Platform Setup

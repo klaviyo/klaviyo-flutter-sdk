@@ -28,10 +28,6 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 - **`KlaviyoSDK` methods called before `initialize` no longer throw.** They go to the native SDK, which may ignore them. Both platforms ignore early profile changes. iOS keeps an early push token; Android doesn't. `registerForPushNotifications` and `registerAuthTokenProvider` now also start delivering native events to Dart. `isInitialized` still tells you whether `initialize` has succeeded.
 
-### Fixed
-
-- **`KlaviyoSDK.initialize` ignores an empty or whitespace-only API key.** It logs an error and keeps any earlier key. `isInitialized` now stays `false` after a blank first call; in 0.7.0 it became `true`. On Android, a blank key no longer replaces the key saved for background pushes.
-
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0
