@@ -152,7 +152,7 @@ The Inbox tab reads pushes that the native SDK captured on this device. Capture 
 
 ### iOS
 
-1. The example builds with Swift Package Manager. Mobile Inbox is off unless `KLAVIYO_INCLUDE_INBOX=true` is set when the build runs, for example `KLAVIYO_INCLUDE_INBOX=true flutter run`. CI sets it. To build from the Xcode app, run `launchctl setenv KLAVIYO_INCLUDE_INBOX true` and restart Xcode. After changing the variable, run `flutter clean` and clear DerivedData. Without it, the Inbox tab shows an "unavailable" error. See [Mobile Inbox](../README.md#mobile-inbox) in the main README.
+1. The example builds with Swift Package Manager. Mobile Inbox is off unless `KLAVIYO_INCLUDE_INBOX=true` is set when the build runs, for example `KLAVIYO_INCLUDE_INBOX=true flutter run`. CI sets it. To build from the Xcode app, run `launchctl setenv KLAVIYO_INCLUDE_INBOX true` and restart Xcode. After changing the variable, run `flutter clean` and clear DerivedData. If you build from Xcode, run `flutter pub get` after `flutter clean`, which removes files that Xcode needs. Without `KLAVIYO_INCLUDE_INBOX=true`, the Inbox tab shows an "unavailable" error. See [Mobile Inbox](../README.md#mobile-inbox) in the main README.
 
 2. The example's Notification Service Extension links `KlaviyoInboxExtension` and calls `KlaviyoInboxExtensionSDK.capture(userInfo:)` before the rich push handling. Without that, nothing is captured.
 
