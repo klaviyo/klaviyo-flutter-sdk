@@ -160,4 +160,66 @@ void main() {
       expect(restored.properties, original.properties);
     });
   });
+
+  group('KlaviyoProfile properties equality', () {
+    Map<String, dynamic> nested() => {
+          'plan': 'pro',
+          'tags': ['a', 'b'],
+          'address': {
+            'city': 'Boston',
+            'zips': [2110, 2111],
+          },
+        };
+
+    test('profiles with equal properties are equal', () {
+      final a = KlaviyoProfile(email: 'a@example.com', properties: nested());
+      final b = KlaviyoProfile(email: 'a@example.com', properties: nested());
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('profiles with different properties are not equal', () {
+      final a = KlaviyoProfile(
+        email: 'a@example.com',
+        properties: {'plan': 'pro'},
+      );
+      final b = KlaviyoProfile(
+        email: 'a@example.com',
+        properties: {'plan': 'free'},
+      );
+
+      expect(a == b, isFalse);
+    });
+
+    test('compares nested maps and lists deeply', () {
+      final a = KlaviyoProfile(email: 'a@example.com', properties: nested());
+      final changedList = nested()..['tags'] = ['a', 'c'];
+      final changedMap = nested()
+        ..['address'] = {
+          'city': 'Boston',
+          'zips': [2110, 2112],
+        };
+
+      expect(
+        a == KlaviyoProfile(email: 'a@example.com', properties: changedList),
+        isFalse,
+      );
+      expect(
+        a == KlaviyoProfile(email: 'a@example.com', properties: changedMap),
+        isFalse,
+      );
+    });
+
+    test('null and empty properties are not equal', () {
+      final none = KlaviyoProfile(email: 'a@example.com');
+      final empty = KlaviyoProfile(
+        email: 'a@example.com',
+        properties: <String, dynamic>{},
+      );
+
+      expect(none == empty, isFalse);
+      expect(none, KlaviyoProfile(email: 'a@example.com'));
+    });
+  });
 }
