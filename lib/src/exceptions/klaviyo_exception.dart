@@ -1,8 +1,9 @@
 /// The exception the Klaviyo SDK throws, and the error it adds to its streams.
 ///
-/// [code] is `null` unless one of these applies:
-/// - `PUSH_TOKEN_ERROR`: a push token registration failure, delivered as an
-///   error on `KlaviyoSDK.onPushToken`.
+/// When a native call fails, [code] is the native error code and
+/// [originalError] is the `PlatformException`. Otherwise [code] is `null`,
+/// except for `PUSH_TOKEN_ERROR`: a push token registration failure,
+/// delivered as an error on `KlaviyoSDK.onPushToken`.
 class KlaviyoException implements Exception {
   /// A description of what failed.
   final String message;

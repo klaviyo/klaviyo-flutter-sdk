@@ -28,6 +28,10 @@ These APIs are removed. Most were deprecated in 0.6.0. See the [Migration Guide]
 
 - **iOS: `onPushOpened` and `getInitialPushNotification()` now receive only Klaviyo notification taps, as on Android.** Before, taps on other providers' pushes and local notifications also reached them, so apps had to filter with `isKlaviyoNotification`. Klaviyo open tracking was not affected. Keep forwarding every `didReceive` response to the plugin.
 
+### Fixed
+
+- **`KlaviyoException.code` and `originalError` are now filled in when a native call fails**, for example a bad token in `setPushToken` or a blank list ID in `createSubscription`. See [Exceptions](README.md#exceptions).
+
 ### Platform Support
 
 - **iOS**: Minimum deployment target 15.0

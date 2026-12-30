@@ -25,6 +25,7 @@ import 'services/klaviyo_native_wrapper.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
+import 'utils/native_failure.dart';
 
 /// Main Klaviyo SDK class for Flutter applications
 /// This SDK acts as a thin wrapper around the native Klaviyo SDKs
@@ -77,8 +78,8 @@ class KlaviyoSDK {
       _logger.info('Klaviyo SDK initialized successfully');
 
       return this;
-    } catch (e) {
-      throw KlaviyoException('Failed to initialize SDK: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to initialize SDK', e, stackTrace);
     }
   }
 
@@ -89,8 +90,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setProfile(profile);
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile', e, stackTrace);
     }
   }
 
@@ -101,8 +102,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setEmail(email);
-    } catch (e) {
-      throw KlaviyoException('Failed to set email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set email', e, stackTrace);
     }
   }
 
@@ -113,8 +114,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setPhoneNumber(phoneNumber);
-    } catch (e) {
-      throw KlaviyoException('Failed to set phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set phone number', e, stackTrace);
     }
   }
 
@@ -125,8 +126,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setExternalId(externalId);
-    } catch (e) {
-      throw KlaviyoException('Failed to set external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set external ID', e, stackTrace);
     }
   }
 
@@ -136,8 +137,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getEmail();
-    } catch (e) {
-      throw KlaviyoException('Failed to get email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get email', e, stackTrace);
     }
   }
 
@@ -147,8 +148,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getPhoneNumber();
-    } catch (e) {
-      throw KlaviyoException('Failed to get phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get phone number', e, stackTrace);
     }
   }
 
@@ -158,8 +159,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getExternalId();
-    } catch (e) {
-      throw KlaviyoException('Failed to get external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get external ID', e, stackTrace);
     }
   }
 
@@ -182,8 +183,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.setProfileProperties(properties);
       _logger.info('Profile properties set');
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile properties: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile properties', e, stackTrace);
     }
   }
 
@@ -216,8 +217,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.trackEvent(event);
       _logger.info('Event tracked: ${event.name.name}');
-    } catch (e) {
-      throw KlaviyoException('Failed to track event: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to track event', e, stackTrace);
     }
   }
 
@@ -253,8 +254,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.createSubscription(subscription);
       _logger.info('Subscription requested for list: ${subscription.listId}');
-    } catch (e) {
-      throw KlaviyoException('Failed to create subscription: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to create subscription', e, stackTrace);
     }
   }
 
@@ -415,9 +416,13 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.registerAuthTokenProvider();
       _logger.info('Auth token provider registered');
-    } catch (e) {
+    } catch (e, stackTrace) {
       _authTokenProvider = null;
-      throw KlaviyoException('Failed to register auth token provider: $e');
+      throw nativeFailure(
+        'Failed to register auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -437,8 +442,12 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.unregisterAuthTokenProvider();
       _logger.info('Auth token provider unregistered');
-    } catch (e) {
-      throw KlaviyoException('Failed to unregister auth token provider: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to unregister auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -613,8 +622,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.resetProfile();
       _logger.info('Profile reset');
-    } catch (e) {
-      throw KlaviyoException('Failed to reset profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to reset profile', e, stackTrace);
     }
   }
 
@@ -652,8 +661,8 @@ class KlaviyoSDK {
   Future<void> setLoggingEnabled(bool enabled) async {
     try {
       await _nativeWrapper.setLoggingEnabled(enabled);
-    } catch (e) {
-      throw KlaviyoException('Failed to set logging enabled: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set logging enabled', e, stackTrace);
     }
 
     // Only mirror the state on the Dart side once the native call succeeds,
@@ -667,8 +676,8 @@ class KlaviyoSDK {
   Future<bool> isLoggingEnabled() async {
     try {
       return await _nativeWrapper.isLoggingEnabled();
-    } catch (e) {
-      throw KlaviyoException('Failed to get logging state: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get logging state', e, stackTrace);
     }
   }
 
@@ -795,8 +804,12 @@ class KlaviyoSDK {
     try {
       final launchTap = await _nativeWrapper.getInitialPushNotification();
       return launchTap == null ? null : KlaviyoPushOpened.fromMap(launchTap);
-    } catch (e) {
-      throw KlaviyoException('Failed to get initial push notification: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to get initial push notification',
+        e,
+        stackTrace,
+      );
     }
   }
 
