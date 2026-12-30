@@ -22,6 +22,7 @@ import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
 import 'services/background_push_data.dart';
 import 'services/klaviyo_native_wrapper.dart';
+import 'utils/log_setup_error.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
@@ -70,7 +71,20 @@ class KlaviyoSDK {
   ///
   /// Can be called multiple times to re-initialize with a different API key,
   /// matching native Android and iOS SDK behavior.
+  ///
+  /// Other methods don't throw when called before this. They go to the native
+  /// SDK, and those it may ignore log a warning. Both platforms ignore early
+  /// profile changes. iOS keeps an early push token and early forms and
+  /// geofencing registrations. Android logs an error and drops all three.
+  ///
+  /// If [apiKey] is empty or only whitespace, this logs an error and changes
+  /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
+    if (apiKey.trim().isEmpty) {
+      logSetupError('Ignored initialize because the API key is blank');
+      return this;
+    }
+
     try {
       await _nativeWrapper.initialize(apiKey: apiKey);
 
@@ -86,8 +100,7 @@ class KlaviyoSDK {
   /// Set user profile information
   /// Profile state is managed by the native SDK
   Future<void> setProfile(KlaviyoProfile profile) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('setProfile');
     try {
       await _nativeWrapper.setProfile(profile);
     } catch (e, stackTrace) {
@@ -98,8 +111,7 @@ class KlaviyoSDK {
   /// Set profile email
   /// Calls the native SDK directly - native SDK manages profile state
   Future<void> setEmail(String email) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('setEmail');
     try {
       await _nativeWrapper.setEmail(email);
     } catch (e, stackTrace) {
@@ -110,8 +122,7 @@ class KlaviyoSDK {
   /// Set profile phone number
   /// Calls the native SDK directly - native SDK manages profile state
   Future<void> setPhoneNumber(String phoneNumber) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('setPhoneNumber');
     try {
       await _nativeWrapper.setPhoneNumber(phoneNumber);
     } catch (e, stackTrace) {
@@ -122,8 +133,7 @@ class KlaviyoSDK {
   /// Set external ID for the profile
   /// Calls the native SDK directly - native SDK manages profile state
   Future<void> setExternalId(String externalId) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('setExternalId');
     try {
       await _nativeWrapper.setExternalId(externalId);
     } catch (e, stackTrace) {
@@ -133,8 +143,7 @@ class KlaviyoSDK {
 
   /// Get the email of the currently tracked profile, if set
   Future<String?> getEmail() async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('getEmail');
     try {
       return await _nativeWrapper.getEmail();
     } catch (e, stackTrace) {
@@ -144,8 +153,7 @@ class KlaviyoSDK {
 
   /// Get the phone number of the currently tracked profile, if set
   Future<String?> getPhoneNumber() async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('getPhoneNumber');
     try {
       return await _nativeWrapper.getPhoneNumber();
     } catch (e, stackTrace) {
@@ -155,8 +163,7 @@ class KlaviyoSDK {
 
   /// Get the external ID of the currently tracked profile, if set
   Future<String?> getExternalId() async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('getExternalId');
     try {
       return await _nativeWrapper.getExternalId();
     } catch (e, stackTrace) {
@@ -178,8 +185,11 @@ class KlaviyoSDK {
   /// classes, are dropped with a warning and the other keys are still sent.
   /// Any other key is stored as a custom property.
   Future<void> setProfileProperties(Map<String, dynamic> properties) async {
-    _ensureInitialized();
+    _warnIfNotInitialized('setProfileProperties');
+    await _setProfileProperties(properties);
+  }
 
+  Future<void> _setProfileProperties(Map<String, dynamic> properties) async {
     try {
       await _nativeWrapper.setProfileProperties(properties);
       _logger.info('Profile properties set');
@@ -207,13 +217,13 @@ class KlaviyoSDK {
   /// channel can't encode is dropped with a warning. See
   /// [setProfileProperties] for how values are converted.
   Future<void> setProfileAttribute(String propertyKey, dynamic value) async {
-    await setProfileProperties({propertyKey: value});
+    _warnIfNotInitialized('setProfileAttribute');
+    await _setProfileProperties({propertyKey: value});
   }
 
   /// Create a new event to track a profile's activity.
   Future<void> createEvent(KlaviyoEvent event) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('createEvent');
     try {
       await _nativeWrapper.trackEvent(event);
       _logger.info('Event tracked: ${event.name.name}');
@@ -249,8 +259,7 @@ class KlaviyoSDK {
   /// );
   /// ```
   Future<void> createSubscription(KlaviyoSubscription subscription) async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('createSubscription');
     try {
       await _nativeWrapper.createSubscription(subscription);
       _logger.info('Subscription requested for list: ${subscription.listId}');
@@ -274,7 +283,6 @@ class KlaviyoSDK {
   /// );
   /// ```
   Future<void> registerForPushNotifications() async {
-    _ensureInitialized();
     await _nativeWrapper.registerForPushNotifications();
   }
 
@@ -283,7 +291,7 @@ class KlaviyoSDK {
   /// Takes the token string itself. For a token received on [onPushToken], pass
   /// [KlaviyoPushToken.token].
   Future<void> setPushToken(String token) async {
-    _ensureInitialized();
+    _warnIfNotInitialized('setPushToken');
     await _nativeWrapper.setPushToken(token);
   }
 
@@ -293,13 +301,13 @@ class KlaviyoSDK {
   /// [registerForPushNotifications]. For immediate access to the token,
   /// listen to [onPushToken] instead.
   Future<String?> getPushToken() async {
-    _ensureInitialized();
+    _warnIfNotInitialized('getPushToken');
     return await _nativeWrapper.getPushToken();
   }
 
   /// Register for in-app forms
   Future<void> registerForInAppForms({InAppFormConfig? configuration}) async {
-    _ensureInitialized();
+    _warnIfNotInitialized('registerForInAppForms');
     try {
       await _nativeWrapper.registerForInAppForms(
         configuration: configuration?.toJson(),
@@ -324,7 +332,6 @@ class KlaviyoSDK {
   /// log it. A malformed token is ignored and changes nothing.
   /// [unregisterFromInAppForms] also ends the preview.
   Future<void> startFormsPreview(String token) async {
-    _ensureInitialized();
     try {
       await _nativeWrapper.startFormsPreview(token);
       _logger.info('Started forms preview');
@@ -336,7 +343,6 @@ class KlaviyoSDK {
   /// End the draft in-app forms preview session. If forms are registered, they
   /// restart with published forms.
   Future<void> endFormsPreview() async {
-    _ensureInitialized();
     try {
       await _nativeWrapper.endFormsPreview();
       _logger.info('Ended forms preview');
@@ -368,7 +374,6 @@ class KlaviyoSDK {
 
   /// Unregister from in-app forms
   Future<void> unregisterFromInAppForms() async {
-    _ensureInitialized();
     try {
       await _nativeWrapper.unregisterFromInAppForms();
       _logger.info('Unregistered from in-app forms');
@@ -393,8 +398,6 @@ class KlaviyoSDK {
   /// [AuthTokenProvider] for the provider contract, including how to signal a
   /// connectivity failure so the native SDK can retry on reconnect.
   Future<void> registerAuthTokenProvider(AuthTokenProvider provider) async {
-    _ensureInitialized();
-
     // Attach the single permanent listener once (see [_authTokenSubscription]).
     _authTokenSubscription ??= _nativeWrapper.onAuthTokenRequested.listen(
       _handleAuthTokenRequest,
@@ -435,8 +438,6 @@ class KlaviyoSDK {
   /// works normally. The permanent event listener is intentionally left
   /// attached (see [_authTokenSubscription]).
   Future<void> unregisterAuthTokenProvider() async {
-    _ensureInitialized();
-
     _authTokenProvider = null;
 
     try {
@@ -512,7 +513,7 @@ class KlaviyoSDK {
   /// Begin monitoring geofences configured in your Klaviyo account
   /// Requires location permissions to be granted by user
   Future<void> registerGeofencing() async {
-    _ensureInitialized();
+    _warnIfNotInitialized('registerGeofencing');
     try {
       await _nativeWrapper.registerGeofencing();
       _logger.info('Registered for geofencing');
@@ -523,7 +524,7 @@ class KlaviyoSDK {
 
   /// Stop monitoring all geofences
   Future<void> unregisterGeofencing() async {
-    _ensureInitialized();
+    _warnIfNotInitialized('unregisterGeofencing');
     try {
       await _nativeWrapper.unregisterGeofencing();
       _logger.info('Unregistered from geofencing');
@@ -540,7 +541,7 @@ class KlaviyoSDK {
   /// It provides the same functionality as the native platform's geofence monitoring APIs.
   @internal
   Future<List<Geofence>> getCurrentGeofences() async {
-    _ensureInitialized();
+    _warnIfNotInitialized('getCurrentGeofences');
     try {
       return await _nativeWrapper.getCurrentGeofences();
     } on KlaviyoException catch (e) {
@@ -617,8 +618,7 @@ class KlaviyoSDK {
   /// **The native SDKs also clear the entire Mobile Inbox**, for every
   /// company, so one profile's messages are never shown to the next.
   Future<void> resetProfile() async {
-    _ensureInitialized();
-
+    _warnIfNotInitialized('resetProfile');
     try {
       await _nativeWrapper.resetProfile();
       _logger.info('Profile reset');
@@ -632,7 +632,6 @@ class KlaviyoSDK {
   /// iOS only. On Android this is a no-op that logs a warning.
   void setBadgeCount(int count) {
     if (defaultTargetPlatform == TargetPlatform.iOS) {
-      _ensureInitialized();
       _nativeWrapper.setBadgeCount(count).then((_) {
         _logger.info('Set the badge count to $count');
       }).catchError((Object e) {
@@ -1054,11 +1053,11 @@ class KlaviyoSDK {
     return _nativeWrapper.clearInbox(types: types);
   }
 
-  /// Private methods
-  void _ensureInitialized() {
+  /// Logs a warning naming [method] if [initialize] hasn't succeeded.
+  void _warnIfNotInitialized(String method) {
     if (!_isInitialized) {
-      throw const KlaviyoException(
-        'SDK not initialized. Call initialize() first.',
+      _logger.warning(
+        '$method was called before initialize, so the native SDK may ignore it.',
       );
     }
   }

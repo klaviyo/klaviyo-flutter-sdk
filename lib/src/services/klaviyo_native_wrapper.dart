@@ -110,13 +110,7 @@ class KlaviyoNativeWrapper {
   /// Initialize the native SDK wrapper
   Future<void> initialize({required String apiKey}) async {
     try {
-      // Set up event listener only once — re-subscribing would cause duplicate
-      // events or orphaned subscriptions. Use a dedicated flag rather than
-      // _isInitialized so a failed first init doesn't re-subscribe on retry.
-      if (!_eventListenerAttached) {
-        _eventChannel.receiveBroadcastStream().listen(_handleNativeEvent);
-        _eventListenerAttached = true;
-      }
+      _attachEventListener();
 
       // Always forward to native — allows re-initialization with a new API key
       await _channel.invokeMethod('initialize', {'apiKey': apiKey});
@@ -129,8 +123,6 @@ class KlaviyoNativeWrapper {
 
   /// Set user profile using native SDK
   Future<void> setProfile(KlaviyoProfile profile) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setProfile', {
         'profile': resolveProfilePayload(profile.toJson()),
@@ -142,8 +134,6 @@ class KlaviyoNativeWrapper {
 
   /// Set user email using native SDK
   Future<void> setEmail(String email) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setEmail', {'email': email});
     } catch (e, stackTrace) {
@@ -153,8 +143,6 @@ class KlaviyoNativeWrapper {
 
   /// Set user phone number using native SDK
   Future<void> setPhoneNumber(String phoneNumber) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setPhoneNumber', {
         'phoneNumber': phoneNumber,
@@ -166,8 +154,6 @@ class KlaviyoNativeWrapper {
 
   /// Set external ID using native SDK
   Future<void> setExternalId(String externalId) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setExternalId', {'externalId': externalId});
     } catch (e, stackTrace) {
@@ -177,8 +163,6 @@ class KlaviyoNativeWrapper {
 
   /// Get the email of the currently tracked profile from native SDK
   Future<String?> getEmail() async {
-    _ensureInitialized();
-
     try {
       final result = await _channel.invokeMethod<String>('getEmail');
       return result;
@@ -189,8 +173,6 @@ class KlaviyoNativeWrapper {
 
   /// Get the phone number of the currently tracked profile from native SDK
   Future<String?> getPhoneNumber() async {
-    _ensureInitialized();
-
     try {
       final result = await _channel.invokeMethod<String>('getPhoneNumber');
       return result;
@@ -201,8 +183,6 @@ class KlaviyoNativeWrapper {
 
   /// Get the external ID of the currently tracked profile from native SDK
   Future<String?> getExternalId() async {
-    _ensureInitialized();
-
     try {
       final result = await _channel.invokeMethod<String>('getExternalId');
       return result;
@@ -213,8 +193,6 @@ class KlaviyoNativeWrapper {
 
   /// Set profile properties using native SDK
   Future<void> setProfileProperties(Map<String, dynamic> properties) async {
-    _ensureInitialized();
-
     try {
       final update = splitProfileProperties(properties);
       final email = update.identifiers[ProfileIdentifierKey.email];
@@ -245,8 +223,6 @@ class KlaviyoNativeWrapper {
 
   /// Track event using native SDK
   Future<void> trackEvent(KlaviyoEvent event) async {
-    _ensureInitialized();
-
     try {
       final eventJson = event.toJson();
       final properties = eventJson['properties'];
@@ -262,8 +238,6 @@ class KlaviyoNativeWrapper {
 
   /// Create a subscription using native SDK
   Future<void> createSubscription(KlaviyoSubscription subscription) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('createSubscription', {
         'subscription': subscription.toJson(),
@@ -293,8 +267,7 @@ class KlaviyoNativeWrapper {
   /// Both platforms emit the token via the event channel as a
   /// `push_token_received` event.
   Future<void> registerForPushNotifications() async {
-    _ensureInitialized();
-
+    _attachEventListener();
     try {
       await _channel.invokeMethod('registerForPushNotifications');
     } catch (e, stackTrace) {
@@ -308,8 +281,6 @@ class KlaviyoNativeWrapper {
 
   /// Set push token using native SDK
   Future<void> setPushToken(String token) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setPushToken', {'token': token});
     } catch (e, stackTrace) {
@@ -320,8 +291,6 @@ class KlaviyoNativeWrapper {
   /// Get push token from native SDK
   /// Returns the raw token string or null if no token is available
   Future<String?> getPushToken() async {
-    _ensureInitialized();
-
     try {
       final result = await _channel.invokeMethod<String>('getPushToken');
       return result;
@@ -359,7 +328,6 @@ class KlaviyoNativeWrapper {
   Future<void> registerForInAppForms({
     Map<String, dynamic>? configuration,
   }) async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('registerForInAppForms', {
         'configuration': configuration,
@@ -371,7 +339,6 @@ class KlaviyoNativeWrapper {
 
   /// Start a forms preview session in the native SDK
   Future<void> startFormsPreview(String token) async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('startFormsPreview', {'token': token});
     } catch (e, stackTrace) {
@@ -403,7 +370,6 @@ class KlaviyoNativeWrapper {
 
   /// End the forms preview session in the native SDK
   Future<void> endFormsPreview() async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('endFormsPreview');
     } catch (e, stackTrace) {
@@ -413,7 +379,6 @@ class KlaviyoNativeWrapper {
 
   /// Unregister from in-app forms using native SDK
   Future<void> unregisterFromInAppForms() async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterFromInAppForms');
     } catch (e, stackTrace) {
@@ -432,7 +397,7 @@ class KlaviyoNativeWrapper {
   /// responds via [respondToAuthTokenRequest].
   @internal
   Future<void> registerAuthTokenProvider() async {
-    _ensureInitialized();
+    _attachEventListener();
     try {
       await _channel.invokeMethod('registerAuthTokenProvider');
     } catch (e, stackTrace) {
@@ -451,7 +416,6 @@ class KlaviyoNativeWrapper {
   /// also drains any requests still awaiting a Dart response.
   @internal
   Future<void> unregisterAuthTokenProvider() async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterAuthTokenProvider');
     } catch (e, stackTrace) {
@@ -473,7 +437,6 @@ class KlaviyoNativeWrapper {
     String? error,
     bool isConnectivityError = false,
   }) async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('respondToAuthTokenRequest', {
         'id': id,
@@ -492,7 +455,6 @@ class KlaviyoNativeWrapper {
 
   /// Register for geofencing using native SDK
   Future<void> registerGeofencing() async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('registerGeofencing');
     } catch (e, stackTrace) {
@@ -502,7 +464,6 @@ class KlaviyoNativeWrapper {
 
   /// Unregister from geofencing using native SDK
   Future<void> unregisterGeofencing() async {
-    _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterGeofencing');
     } catch (e, stackTrace) {
@@ -521,7 +482,6 @@ class KlaviyoNativeWrapper {
   /// This method is provided for demonstration and debugging purposes only.
   @internal
   Future<List<Geofence>> getCurrentGeofences() async {
-    _ensureInitialized();
     try {
       final result = await _channel.invokeMethod('getCurrentGeofences');
       final List<dynamic> geofencesJson = result['geofences'];
@@ -765,8 +725,6 @@ class KlaviyoNativeWrapper {
 
   /// Reset profile using native SDK
   Future<void> resetProfile() async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('resetProfile');
       _pushOpenedController.clearHeld();
@@ -777,8 +735,6 @@ class KlaviyoNativeWrapper {
 
   /// Set badge count on the app icon (iOS only)
   Future<void> setBadgeCount(int count) async {
-    _ensureInitialized();
-
     try {
       await _channel.invokeMethod('setBadgeCount', {'count': count});
     } catch (e, stackTrace) {
@@ -788,9 +744,7 @@ class KlaviyoNativeWrapper {
 
   /// Enable or disable native SDK logging.
   ///
-  /// Intentionally not guarded by _ensureInitialized — logging is a config
-  /// toggle, not SDK state, and must be settable before initialize() to
-  /// silence startup logging.
+  /// Callable before initialize() to silence startup logging.
   Future<void> setLoggingEnabled(bool enabled) async {
     try {
       await _channel.invokeMethod('setLoggingEnabled', {'enabled': enabled});
@@ -918,13 +872,11 @@ class KlaviyoNativeWrapper {
     return value;
   }
 
-  /// Ensure SDK is initialized
-  void _ensureInitialized() {
-    if (!_isInitialized) {
-      throw const KlaviyoException(
-        'SDK not initialized. Call initialize() first.',
-      );
-    }
+  /// Starts listening for native events. Does nothing after the first call.
+  void _attachEventListener() {
+    if (_eventListenerAttached) return;
+    _eventChannel.receiveBroadcastStream().listen(_handleNativeEvent);
+    _eventListenerAttached = true;
   }
 
   /// Check if SDK is initialized

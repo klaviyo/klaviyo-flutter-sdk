@@ -106,6 +106,8 @@ void main() async {
 }
 ```
 
+Call `initialize` before other SDK methods. Calls made earlier don't throw; they go to the native SDK, which may ignore them. Both platforms ignore early profile changes. iOS keeps an early push token and starts forms and geofencing you registered early once `initialize` succeeds. Android logs an error and drops all three, so call those methods again after `initialize`. `isInitialized` tells you whether `initialize` has succeeded.
+
 ## Platform Setup
 
 The Flutter plugin depends on the native Swift and Android SDKs, which are automatically installed by the plugin. On Android, required permissions are also automatically added via manifest merging.
@@ -1689,7 +1691,7 @@ For iOS-specific troubleshooting, refer to the [iOS SDK documentation](https://g
 
 **Events not in dashboard** — Wait 5-10 minutes for processing. Verify your API key and that a profile is set (email, phone, or external ID) before tracking events. Verify that your Klaviyo account is active.
 
-**"Not initialized" errors** — Call `KlaviyoSDK().initialize()` in `main()` before `runApp()`, and ensure you `await` the call:
+**Early calls have no effect** — Calls made before `initialize()` don't throw, but the native SDK may ignore them. Call `KlaviyoSDK().initialize()` in `main()` before `runApp()`, and ensure you `await` the call:
 ```dart
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
