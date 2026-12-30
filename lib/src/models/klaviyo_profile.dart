@@ -6,15 +6,34 @@ import 'klaviyo_location.dart';
 import 'profile_property.dart';
 
 /// Represents a user profile in Klaviyo
-class KlaviyoProfile {
+final class KlaviyoProfile {
+  /// Individual's email address.
   final String? email;
+
+  /// Individual's phone number in E.164 format.
   final String? phoneNumber;
+
+  /// A unique identifier used to associate the Klaviyo profile with a profile
+  /// in an external system, such as a point-of-sale system.
   final String? externalId;
+
+  /// Individual's first name.
   final String? firstName;
+
+  /// Individual's last name.
   final String? lastName;
+
+  /// Name of the company or organization within the company for whom the
+  /// individual works.
   final String? organization;
+
+  /// Individual's job title.
   final String? title;
+
+  /// URL pointing to the location of a profile image.
   final String? image;
+
+  /// Location information for this profile.
   final KlaviyoLocation? location;
 
   /// Custom profile properties.
@@ -30,74 +49,18 @@ class KlaviyoProfile {
   final Map<String, dynamic>? properties;
 
   /// Creates a new [KlaviyoProfile].
-  ///
-  /// The [id], [address1], [address2], [region], [latitude], and [longitude]
-  /// parameters are provided for migration from the `klaviyo_flutter` community
-  /// package and are deprecated. Use [externalId] and [location] instead.
-  ///
-  /// If both [externalId] and [id] are provided, [externalId] takes precedence.
-  /// If both [location] and any flat location fields are provided, [location]
-  /// takes precedence.
   KlaviyoProfile({
     this.email,
     this.phoneNumber,
-    String? externalId,
-    @Deprecated(
-      'Use externalId instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? id,
+    this.externalId,
     this.firstName,
     this.lastName,
     this.organization,
     this.title,
     this.image,
-    KlaviyoLocation? location,
+    this.location,
     this.properties,
-    @Deprecated(
-      'Use location: KlaviyoLocation(address1: ...) instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? address1,
-    @Deprecated(
-      'Use location: KlaviyoLocation(address2: ...) instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? address2,
-    @Deprecated(
-      'Use location: KlaviyoLocation(region: ...) instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? region,
-    @Deprecated(
-      'Use location: KlaviyoLocation(latitude: ...) instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? latitude,
-    @Deprecated(
-      'Use location: KlaviyoLocation(longitude: ...) instead. '
-      'Provided for migration from klaviyo_flutter. '
-      'Will be removed in 2.0.',
-    )
-    String? longitude,
-  })  : externalId = externalId ?? id,
-        location = location ??
-            ((address1 ?? address2 ?? region ?? latitude ?? longitude) != null
-                ? KlaviyoLocation(
-                    address1: address1,
-                    address2: address2,
-                    region: region,
-                    latitude:
-                        latitude != null ? double.tryParse(latitude) : null,
-                    longitude:
-                        longitude != null ? double.tryParse(longitude) : null,
-                  )
-                : null);
+  });
 
   /// Create a copy of this profile with updated values
   KlaviyoProfile copyWith({

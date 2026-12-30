@@ -11,7 +11,6 @@ import 'models/in_app_form_config.dart';
 import 'models/geofence.dart';
 import 'models/form_lifecycle_event.dart';
 import 'models/auth_token.dart';
-import 'models/klaviyo_push_action.dart';
 import 'models/klaviyo_push_data.dart';
 import 'models/klaviyo_push_opened.dart';
 import 'models/klaviyo_push_token.dart';
@@ -21,18 +20,20 @@ import 'models/inbox_filter.dart';
 import 'models/inbox_filters.dart';
 import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
-import 'enums/klaviyo_log_level.dart';
 import 'services/background_push_data.dart';
 import 'services/klaviyo_native_wrapper.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
+import 'utils/native_failure.dart';
 
 /// Main Klaviyo SDK class for Flutter applications
 /// This SDK acts as a thin wrapper around the native Klaviyo SDKs
 /// All state is managed by the native SDKs - this class only forwards calls
 class KlaviyoSDK {
   static final KlaviyoSDK _instance = KlaviyoSDK._internal();
+
+  /// Returns the shared [KlaviyoSDK] instance.
   factory KlaviyoSDK() => _instance;
   KlaviyoSDK._internal() {
     // Required for per-logger level control. This is a global setting in
@@ -40,19 +41,16 @@ class KlaviyoSDK {
     // share the root logger's level. Setting it to true is additive and is
     // the standard pattern for Dart libraries that manage their own log level.
     hierarchicalLoggingEnabled = true;
-    _logger.level = _dartLogLevel;
+    _logger.level = _defaultLogLevel;
   }
 
   // Native wrapper service — singleton, safe to construct eagerly
-  // ignore: deprecated_member_use_from_same_package
   final KlaviyoNativeWrapper _nativeWrapper = KlaviyoNativeWrapper();
   final Logger _logger = Logger('KlaviyoSDK');
 
   // State
   bool _isInitialized = false;
-  String? _apiKey;
-  bool _loggingEnabled = true;
-  Level _dartLogLevel = Level.INFO;
+  static final Level _defaultLogLevel = Level.INFO;
 
   // A single, permanent subscription to native `auth_token_requested` events,
   // attached lazily on first registration and never cancelled. The events flow
@@ -65,9 +63,8 @@ class KlaviyoSDK {
   StreamSubscription<Map<String, dynamic>>? _authTokenSubscription;
   AuthTokenProvider? _authTokenProvider;
 
-  // Getters
+  /// Whether [initialize] has completed successfully.
   bool get isInitialized => _isInitialized;
-  String? get apiKey => _apiKey;
 
   /// Initialize the Klaviyo SDK with your public API key.
   ///
@@ -77,13 +74,12 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.initialize(apiKey: apiKey);
 
-      _apiKey = apiKey;
       _isInitialized = true;
       _logger.info('Klaviyo SDK initialized successfully');
 
       return this;
-    } catch (e) {
-      throw KlaviyoException('Failed to initialize SDK: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to initialize SDK', e, stackTrace);
     }
   }
 
@@ -94,8 +90,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setProfile(profile);
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile', e, stackTrace);
     }
   }
 
@@ -106,8 +102,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setEmail(email);
-    } catch (e) {
-      throw KlaviyoException('Failed to set email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set email', e, stackTrace);
     }
   }
 
@@ -118,8 +114,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setPhoneNumber(phoneNumber);
-    } catch (e) {
-      throw KlaviyoException('Failed to set phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set phone number', e, stackTrace);
     }
   }
 
@@ -130,8 +126,8 @@ class KlaviyoSDK {
 
     try {
       await _nativeWrapper.setExternalId(externalId);
-    } catch (e) {
-      throw KlaviyoException('Failed to set external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set external ID', e, stackTrace);
     }
   }
 
@@ -141,8 +137,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getEmail();
-    } catch (e) {
-      throw KlaviyoException('Failed to get email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get email', e, stackTrace);
     }
   }
 
@@ -152,8 +148,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getPhoneNumber();
-    } catch (e) {
-      throw KlaviyoException('Failed to get phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get phone number', e, stackTrace);
     }
   }
 
@@ -163,8 +159,8 @@ class KlaviyoSDK {
 
     try {
       return await _nativeWrapper.getExternalId();
-    } catch (e) {
-      throw KlaviyoException('Failed to get external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get external ID', e, stackTrace);
     }
   }
 
@@ -187,8 +183,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.setProfileProperties(properties);
       _logger.info('Profile properties set');
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile properties: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile properties', e, stackTrace);
     }
   }
 
@@ -221,8 +217,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.trackEvent(event);
       _logger.info('Event tracked: ${event.name.name}');
-    } catch (e) {
-      throw KlaviyoException('Failed to track event: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to track event', e, stackTrace);
     }
   }
 
@@ -258,8 +254,8 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.createSubscription(subscription);
       _logger.info('Subscription requested for list: ${subscription.listId}');
-    } catch (e) {
-      throw KlaviyoException('Failed to create subscription: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to create subscription', e, stackTrace);
     }
   }
 
@@ -299,30 +295,6 @@ class KlaviyoSDK {
   Future<String?> getPushToken() async {
     _ensureInitialized();
     return await _nativeWrapper.getPushToken();
-  }
-
-  /// Handle push notification received
-  @Deprecated(
-    'No longer needed; push tracking is automatic. Will be removed in 1.0.',
-  )
-  Future<void> handlePushNotificationReceived(
-    Map<String, dynamic> userInfo,
-  ) async {
-    _ensureInitialized();
-    // Native SDK handles this automatically
-    _logger.info('Push notification received');
-  }
-
-  /// Handle push notification opened
-  @Deprecated(
-    'No longer needed; push tracking is automatic. Will be removed in 1.0.',
-  )
-  Future<void> handlePushNotificationOpened(
-    Map<String, dynamic> userInfo,
-  ) async {
-    _ensureInitialized();
-    // Native SDK handles this automatically
-    _logger.info('Push notification opened');
   }
 
   /// Register for in-app forms
@@ -444,9 +416,13 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.registerAuthTokenProvider();
       _logger.info('Auth token provider registered');
-    } catch (e) {
+    } catch (e, stackTrace) {
       _authTokenProvider = null;
-      throw KlaviyoException('Failed to register auth token provider: $e');
+      throw nativeFailure(
+        'Failed to register auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -466,8 +442,12 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.unregisterAuthTokenProvider();
       _logger.info('Auth token provider unregistered');
-    } catch (e) {
-      throw KlaviyoException('Failed to unregister auth token provider: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to unregister auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -642,13 +622,14 @@ class KlaviyoSDK {
     try {
       await _nativeWrapper.resetProfile();
       _logger.info('Profile reset');
-    } catch (e) {
-      throw KlaviyoException('Failed to reset profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to reset profile', e, stackTrace);
     }
   }
 
-  /// Reset the current profile (useful for logout)
-  /// Profile state is managed by the native SDK
+  /// Set the app icon badge count.
+  ///
+  /// iOS only. On Android this is a no-op that logs a warning.
   void setBadgeCount(int count) {
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       _ensureInitialized();
@@ -662,18 +643,6 @@ class KlaviyoSDK {
       _logger.warning(
         'Setting badge count via the Klaviyo SDK is unsupported on Android.',
       );
-    }
-  }
-
-  /// Set log level for Flutter-side logging only
-  /// Note: This only affects Flutter console logs, not native SDK logs.
-  /// While logging is disabled via [setLoggingEnabled], the new level is
-  /// stored and takes effect once logging is re-enabled.
-  @Deprecated('Use setLoggingEnabled instead. Will be removed in 1.0.')
-  void setLogLevel(KlaviyoLogLevel logLevel) {
-    _dartLogLevel = logLevel.toLevel();
-    if (_loggingEnabled) {
-      _logger.level = _dartLogLevel;
     }
   }
 
@@ -692,14 +661,13 @@ class KlaviyoSDK {
   Future<void> setLoggingEnabled(bool enabled) async {
     try {
       await _nativeWrapper.setLoggingEnabled(enabled);
-    } catch (e) {
-      throw KlaviyoException('Failed to set logging enabled: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set logging enabled', e, stackTrace);
     }
 
     // Only mirror the state on the Dart side once the native call succeeds,
     // so Dart and native logging can't disagree after a failure.
-    _loggingEnabled = enabled;
-    _logger.level = enabled ? _dartLogLevel : Level.OFF;
+    _logger.level = enabled ? _defaultLogLevel : Level.OFF;
   }
 
   /// Whether native SDK logging is currently enabled.
@@ -708,8 +676,8 @@ class KlaviyoSDK {
   Future<bool> isLoggingEnabled() async {
     try {
       return await _nativeWrapper.isLoggingEnabled();
-    } catch (e) {
-      throw KlaviyoException('Failed to get logging state: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get logging state', e, stackTrace);
     }
   }
 
@@ -744,23 +712,6 @@ class KlaviyoSDK {
       handlerHandle: handles['handlerHandle']!,
     );
   }
-
-  /// Get push notification events stream
-  ///
-  /// `silent_push_received` events carry the same pushes as [onPushData] and
-  /// fire only while the app is in the foreground.
-  ///
-  /// A `push_notification_opened` event that arrives before anyone subscribes
-  /// (for example, the tap that launched the app) is buffered; only the most
-  /// recent one is kept. The first subscriber receives it once, then the
-  /// buffer is cleared, so later subscribers don't receive it. Use
-  /// [getInitialPushNotification] to read the launch tap whenever you need it.
-  @Deprecated(
-    'Use onPushToken for tokens and token errors, onPushOpened for opens, '
-    'and onPushData for silent pushes. Will be removed in 1.0.',
-  )
-  Stream<Map<String, dynamic>> get onPushNotification =>
-      _nativeWrapper.onPushNotification;
 
   /// Push tokens delivered by the platform.
   ///
@@ -807,7 +758,9 @@ class KlaviyoSDK {
   ///
   /// Emits exactly one [KlaviyoPushOpened] per tap, whether the user tapped
   /// the notification body, an action button, or a push that opens a web URL.
-  /// [KlaviyoPushOpened.tap] says which.
+  /// [KlaviyoPushOpened.tap] says which. Taps on other providers' pushes and
+  /// on local notifications are ignored, so the app can forward every
+  /// notification response to the plugin.
   ///
   /// An open that arrives before anyone subscribes (for example, the tap that
   /// launched the app) is held; only the most recent one is kept. The first
@@ -834,8 +787,9 @@ class KlaviyoSDK {
         );
       });
 
-  /// The push notification tap that launched or relaunched the app from a
-  /// killed state, or `null` if the app wasn't launched by a push tap.
+  /// The Klaviyo push notification tap that launched or relaunched the app
+  /// from a killed state, or `null` if the app wasn't launched by a Klaviyo
+  /// push tap.
   ///
   /// Returns the same [KlaviyoPushOpened] that [onPushOpened] emits for that
   /// tap, with [KlaviyoPushOpened.tap], [KlaviyoPushOpened.button] and
@@ -850,14 +804,14 @@ class KlaviyoSDK {
     try {
       final launchTap = await _nativeWrapper.getInitialPushNotification();
       return launchTap == null ? null : KlaviyoPushOpened.fromMap(launchTap);
-    } catch (e) {
-      throw KlaviyoException('Failed to get initial push notification: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to get initial push notification',
+        e,
+        stackTrace,
+      );
     }
   }
-
-  /// Get form events stream
-  @Deprecated('Use onFormLifecycleEvent instead. Will be removed in 1.0.')
-  Stream<Map<String, dynamic>> get onFormEvent => _nativeWrapper.onFormEvent;
 
   /// Get typed form lifecycle events stream.
   ///
@@ -872,38 +826,6 @@ class KlaviyoSDK {
           return [FormLifecycleEvent.fromMap(event)];
         } catch (e) {
           _logger.warning('Dropping malformed form lifecycle event: $e');
-          return [];
-        }
-      });
-
-  /// Get typed push action events stream.
-  ///
-  /// Emits a [KlaviyoPushAction] when a user taps a push whose action opens an
-  /// external web URL ([OpenWebUrl]), or taps an action button on a push
-  /// ([ActionButtonTapped]). Filters for the `push_open_web_url` and
-  /// `push_action_button_tapped` event types and parses the native map.
-  /// Malformed events are logged and dropped rather than crashing the stream.
-  ///
-  /// A push action that arrives before anyone subscribes is buffered; only the
-  /// most recent one is kept, and each new push open clears it. The first
-  /// subscriber receives it once, then the buffer is cleared, so later
-  /// subscribers don't receive it. Use [getInitialPushNotification] to read
-  /// the launch tap whenever you need it.
-  @Deprecated(
-    'Use onPushOpened instead; it carries the tapped button or web URL. '
-    'Will be removed in 1.0.',
-  )
-  Stream<KlaviyoPushAction> get onPushAction => _nativeWrapper.onPushActionEvent
-          .where(
-        (event) =>
-            event['type'] == 'push_open_web_url' ||
-            event['type'] == 'push_action_button_tapped',
-      )
-          .expand((event) {
-        try {
-          return [KlaviyoPushAction.fromMap(event)];
-        } catch (e) {
-          _logger.warning('Dropping malformed push action event: $e');
           return [];
         }
       });
@@ -1138,22 +1060,6 @@ class KlaviyoSDK {
       throw const KlaviyoException(
         'SDK not initialized. Call initialize() first.',
       );
-    }
-  }
-
-  /// Unregisters the auth token provider, if one is registered.
-  ///
-  /// Event streams stay open, so the SDK keeps working after this call.
-  @Deprecated('No longer needed. Will be removed in 1.0.')
-  void dispose() {
-    if (_authTokenProvider != null) {
-      _authTokenProvider = null;
-      // dispose() is synchronous; fire-and-forget the native unregister.
-      _nativeWrapper.unregisterAuthTokenProvider().catchError((Object e) {
-        _logger.warning(
-          'Failed to unregister auth token provider on dispose: $e',
-        );
-      });
     }
   }
 }

@@ -12,14 +12,14 @@ import '../models/inbox_page.dart';
 import '../exceptions/klaviyo_exception.dart';
 import '../utils/buffered_broadcast_stream_controller.dart';
 import '../utils/channel_value_sanitizer.dart';
+import '../utils/native_failure.dart';
 import '../utils/profile_payload.dart';
 import 'package:logging/logging.dart';
 
 const _maxBufferedPushEvents = 50;
 
-@Deprecated(
-  'Use KlaviyoSDK instead; this class becomes internal. Will be removed in 1.0.',
-)
+/// Bridge to the native SDKs over the `klaviyo_sdk` method channel and the
+/// `klaviyo_events` event channel. Use [KlaviyoSDK] in apps.
 class KlaviyoNativeWrapper {
   static const MethodChannel _channel = MethodChannel('klaviyo_sdk');
   static const EventChannel _eventChannel = EventChannel('klaviyo_events');
@@ -27,6 +27,7 @@ class KlaviyoNativeWrapper {
   static final KlaviyoNativeWrapper _instance =
       KlaviyoNativeWrapper._internal();
 
+  /// Returns the shared wrapper instance.
   factory KlaviyoNativeWrapper() => _instance;
 
   KlaviyoNativeWrapper._internal();
@@ -34,25 +35,14 @@ class KlaviyoNativeWrapper {
   final Logger _logger = Logger('KlaviyoSDK');
   bool _isInitialized = false;
   bool _eventListenerAttached = false;
-  String? _apiKey;
 
   // Stream controllers for native events – buffer events that arrive
   // before any listener subscribes, then flush on first subscription.
-  // The pending push open and the pending push action take one slot each.
-  final _pushNotificationController =
-      BufferedBroadcastStreamController<Map<String, dynamic>>(
-    holdKey: (event) => event['type'] == 'push_notification_opened'
-        ? 'push_notification_opened'
-        : null,
-  );
+  // The pending push open takes one slot.
   final _formEventController =
       BufferedBroadcastStreamController<Map<String, dynamic>>();
   final _authTokenRequestController =
       BufferedBroadcastStreamController<Map<String, dynamic>>();
-  final _pushActionController =
-      BufferedBroadcastStreamController<Map<String, dynamic>>(
-    holdKey: (_) => 'push_action',
-  );
   final _pushTokenController =
       BufferedBroadcastStreamController<Map<String, dynamic>>(
     maxBuffered: _maxBufferedPushEvents,
@@ -74,16 +64,7 @@ class KlaviyoNativeWrapper {
 
   // Getters for streams
 
-  /// Push token, token error, silent push and push opened events.
-  ///
-  /// A `push_notification_opened` event that arrives while no listener is
-  /// subscribed is buffered; only the most recent one is kept. The first
-  /// subscriber receives it once, then the buffer is cleared, so later
-  /// subscribers don't receive it. Use [getInitialPushNotification] to read
-  /// the tap that launched the app at any time.
-  Stream<Map<String, dynamic>> get onPushNotification =>
-      _pushNotificationController.stream;
-
+  /// Raw form lifecycle events from the native SDKs.
   Stream<Map<String, dynamic>> get onFormEvent => _formEventController.stream;
 
   /// Stream of native `auth_token_requested` events. Each event carries a
@@ -93,18 +74,6 @@ class KlaviyoNativeWrapper {
   @internal
   Stream<Map<String, dynamic>> get onAuthTokenRequested =>
       _authTokenRequestController.stream;
-
-  /// Raw push-action events (`push_open_web_url`,
-  /// `push_action_button_tapped`). Kept on a dedicated stream so they do not
-  /// surface on [onPushNotification]; see [KlaviyoSDK.onPushAction] for the
-  /// typed view.
-  ///
-  /// A push action that arrives while no listener is subscribed is buffered;
-  /// only the most recent one is kept, and each new push open clears it. The
-  /// first subscriber receives it once, then the buffer is cleared, so later
-  /// subscribers don't receive it.
-  Stream<Map<String, dynamic>> get onPushActionEvent =>
-      _pushActionController.stream;
 
   /// Stream of payload-free inbox invalidation signals.
   ///
@@ -152,10 +121,9 @@ class KlaviyoNativeWrapper {
       // Always forward to native — allows re-initialization with a new API key
       await _channel.invokeMethod('initialize', {'apiKey': apiKey});
 
-      _apiKey = apiKey;
       _isInitialized = true;
-    } catch (e) {
-      throw KlaviyoException('Failed to initialize native SDK: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to initialize native SDK', e, stackTrace);
     }
   }
 
@@ -167,8 +135,8 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('setProfile', {
         'profile': resolveProfilePayload(profile.toJson()),
       });
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile', e, stackTrace);
     }
   }
 
@@ -178,8 +146,8 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('setEmail', {'email': email});
-    } catch (e) {
-      throw KlaviyoException('Failed to set email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set email', e, stackTrace);
     }
   }
 
@@ -191,8 +159,8 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('setPhoneNumber', {
         'phoneNumber': phoneNumber,
       });
-    } catch (e) {
-      throw KlaviyoException('Failed to set phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set phone number', e, stackTrace);
     }
   }
 
@@ -202,8 +170,8 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('setExternalId', {'externalId': externalId});
-    } catch (e) {
-      throw KlaviyoException('Failed to set external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set external ID', e, stackTrace);
     }
   }
 
@@ -214,8 +182,8 @@ class KlaviyoNativeWrapper {
     try {
       final result = await _channel.invokeMethod<String>('getEmail');
       return result;
-    } catch (e) {
-      throw KlaviyoException('Failed to get email: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get email', e, stackTrace);
     }
   }
 
@@ -226,8 +194,8 @@ class KlaviyoNativeWrapper {
     try {
       final result = await _channel.invokeMethod<String>('getPhoneNumber');
       return result;
-    } catch (e) {
-      throw KlaviyoException('Failed to get phone number: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get phone number', e, stackTrace);
     }
   }
 
@@ -238,8 +206,8 @@ class KlaviyoNativeWrapper {
     try {
       final result = await _channel.invokeMethod<String>('getExternalId');
       return result;
-    } catch (e) {
-      throw KlaviyoException('Failed to get external ID: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get external ID', e, stackTrace);
     }
   }
 
@@ -270,8 +238,8 @@ class KlaviyoNativeWrapper {
           'properties': update.properties,
         });
       }
-    } catch (e) {
-      throw KlaviyoException('Failed to set profile properties: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set profile properties', e, stackTrace);
     }
   }
 
@@ -287,8 +255,8 @@ class KlaviyoNativeWrapper {
             sanitizeChannelProperties(properties, source: 'createEvent');
       }
       await _channel.invokeMethod('trackEvent', {'event': eventJson});
-    } catch (e) {
-      throw KlaviyoException('Failed to track event: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to track event', e, stackTrace);
     }
   }
 
@@ -300,8 +268,8 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('createSubscription', {
         'subscription': subscription.toJson(),
       });
-    } catch (e) {
-      throw KlaviyoException('Failed to create subscription: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to create subscription', e, stackTrace);
     }
   }
 
@@ -329,8 +297,12 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('registerForPushNotifications');
-    } catch (e) {
-      throw KlaviyoException('Failed to register for push notifications: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to register for push notifications',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -340,8 +312,8 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('setPushToken', {'token': token});
-    } catch (e) {
-      throw KlaviyoException('Failed to set push token: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set push token', e, stackTrace);
     }
   }
 
@@ -353,16 +325,16 @@ class KlaviyoNativeWrapper {
     try {
       final result = await _channel.invokeMethod<String>('getPushToken');
       return result;
-    } catch (e) {
-      throw KlaviyoException('Failed to get push token: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get push token', e, stackTrace);
     }
   }
 
   /// The push notification tap that launched or relaunched the app from a
   /// killed state, or `null` if the app wasn't launched by a push tap.
   ///
-  /// The map has the same shape as the `push_notification_opened` event on
-  /// [onPushNotification]. The same value is returned on every call for the
+  /// The map has the same shape as the `push_notification_opened` event
+  /// behind [onPushOpenedEvent]. The same value is returned on every call for the
   /// life of the process, whether or not a stream subscriber already received
   /// that event. Taps while the app is running never set it, and
   /// [resetProfile] clears it.
@@ -374,8 +346,12 @@ class KlaviyoNativeWrapper {
         'getInitialPushNotification',
       );
       return result == null ? null : _deepConvertMap(result);
-    } catch (e) {
-      throw KlaviyoException('Failed to get initial push notification: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to get initial push notification',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -388,8 +364,8 @@ class KlaviyoNativeWrapper {
       await _channel.invokeMethod('registerForInAppForms', {
         'configuration': configuration,
       });
-    } catch (e) {
-      throw KlaviyoException('Failed to register for in-app forms: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to register for in-app forms', e, stackTrace);
     }
   }
 
@@ -398,8 +374,13 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('startFormsPreview', {'token': token});
-    } catch (e) {
-      throw const KlaviyoException('Failed to start the forms preview');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to start the forms preview',
+        e,
+        stackTrace,
+        includeCause: false,
+      );
     }
   }
 
@@ -425,8 +406,8 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('endFormsPreview');
-    } catch (e) {
-      throw KlaviyoException('Failed to end the forms preview: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to end the forms preview', e, stackTrace);
     }
   }
 
@@ -435,8 +416,12 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterFromInAppForms');
-    } catch (e) {
-      throw KlaviyoException('Failed to unregister from in-app forms: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to unregister from in-app forms',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -450,8 +435,12 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('registerAuthTokenProvider');
-    } catch (e) {
-      throw KlaviyoException('Failed to register auth token provider: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to register auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -465,8 +454,12 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterAuthTokenProvider');
-    } catch (e) {
-      throw KlaviyoException('Failed to unregister auth token provider: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to unregister auth token provider',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -488,8 +481,12 @@ class KlaviyoNativeWrapper {
         'error': error,
         'isConnectivityError': isConnectivityError,
       });
-    } catch (e) {
-      throw KlaviyoException('Failed to respond to auth token request: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to respond to auth token request',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -498,8 +495,8 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('registerGeofencing');
-    } catch (e) {
-      throw KlaviyoException('Failed to register for geofencing: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to register for geofencing', e, stackTrace);
     }
   }
 
@@ -508,8 +505,12 @@ class KlaviyoNativeWrapper {
     _ensureInitialized();
     try {
       await _channel.invokeMethod('unregisterGeofencing');
-    } catch (e) {
-      throw KlaviyoException('Failed to unregister from geofencing: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to unregister from geofencing',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -527,8 +528,8 @@ class KlaviyoNativeWrapper {
       return geofencesJson
           .map((json) => Geofence.fromJson(Map<String, dynamic>.from(json)))
           .toList();
-    } catch (e) {
-      throw KlaviyoException('Failed to get current geofences: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get current geofences', e, stackTrace);
     }
   }
 
@@ -768,11 +769,9 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('resetProfile');
-      _pushNotificationController.clearHeld();
-      _pushActionController.clearHeld();
       _pushOpenedController.clearHeld();
-    } catch (e) {
-      throw KlaviyoException('Failed to reset profile: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to reset profile', e, stackTrace);
     }
   }
 
@@ -782,8 +781,8 @@ class KlaviyoNativeWrapper {
 
     try {
       await _channel.invokeMethod('setBadgeCount', {'count': count});
-    } catch (e) {
-      throw KlaviyoException('Failed to set badge count: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set badge count', e, stackTrace);
     }
   }
 
@@ -795,8 +794,8 @@ class KlaviyoNativeWrapper {
   Future<void> setLoggingEnabled(bool enabled) async {
     try {
       await _channel.invokeMethod('setLoggingEnabled', {'enabled': enabled});
-    } catch (e) {
-      throw KlaviyoException('Failed to set logging enabled: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to set logging enabled', e, stackTrace);
     }
   }
 
@@ -807,8 +806,8 @@ class KlaviyoNativeWrapper {
     try {
       final result = await _channel.invokeMethod<bool>('isLoggingEnabled');
       return result ?? true;
-    } catch (e) {
-      throw KlaviyoException('Failed to get logging state: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure('Failed to get logging state', e, stackTrace);
     }
   }
 
@@ -823,9 +822,11 @@ class KlaviyoNativeWrapper {
         'dispatcherHandle': dispatcherHandle,
         'handlerHandle': handlerHandle,
       });
-    } catch (e) {
-      throw KlaviyoException(
-        'Failed to register background push data handler: $e',
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to register background push data handler',
+        e,
+        stackTrace,
       );
     }
   }
@@ -841,8 +842,12 @@ class KlaviyoNativeWrapper {
         {'url': url},
       );
       return result ?? false;
-    } catch (e) {
-      throw KlaviyoException('Failed to handle universal tracking link: $e');
+    } catch (e, stackTrace) {
+      throw nativeFailure(
+        'Failed to handle universal tracking link',
+        e,
+        stackTrace,
+      );
     }
   }
 
@@ -854,26 +859,17 @@ class KlaviyoNativeWrapper {
 
       switch (eventType) {
         case 'push_notification_opened':
-        case 'silent_push_received':
+          _logger.info('Native push notification event: $eventType');
+          _pushOpenedController.add(eventData);
+          break;
         case 'push_token_received':
         case 'push_token_error':
-          final action = eventData.remove('action');
           _logger.info('Native push notification event: $eventType');
-          _pushNotificationController.add(eventData);
-          switch (eventType) {
-            case 'push_notification_opened':
-              _pushActionController.clearHeld();
-              _pushOpenedController.add(
-                action is Map<String, dynamic>
-                    ? {...eventData, 'action': action}
-                    : eventData,
-              );
-            case 'push_token_received':
-            case 'push_token_error':
-              _pushTokenController.add(eventData);
-            case 'silent_push_received':
-              _pushDataController.add(eventData);
-          }
+          _pushTokenController.add(eventData);
+          break;
+        case 'silent_push_received':
+          _logger.info('Native push notification event: $eventType');
+          _pushDataController.add(eventData);
           break;
         case 'form_lifecycle_event':
           _logger.info('Native form event: $eventType');
@@ -881,13 +877,6 @@ class KlaviyoNativeWrapper {
           break;
         case 'auth_token_requested':
           _authTokenRequestController.add(eventData);
-          break;
-        case 'push_open_web_url':
-        case 'push_action_button_tapped':
-          // Log the type only; the payload carries CTA URLs (possible PII), so
-          // keep the full payload out of INFO logs.
-          _logger.info('Native push action event: $eventType');
-          _pushActionController.add(eventData);
           break;
         case 'inbox_changed':
           // Payload-free invalidation: never log the map, there is nothing in
@@ -932,17 +921,12 @@ class KlaviyoNativeWrapper {
   /// Ensure SDK is initialized
   void _ensureInitialized() {
     if (!_isInitialized) {
-      throw const KlaviyoNotInitializedException();
+      throw const KlaviyoException(
+        'SDK not initialized. Call initialize() first.',
+      );
     }
   }
 
   /// Check if SDK is initialized
   bool get isInitialized => _isInitialized;
-
-  /// Get current API key
-  String? get apiKey => _apiKey;
-
-  /// No-op. Event streams stay open for the life of the app.
-  @Deprecated('No longer needed. Will be removed in 1.0.')
-  void dispose() {}
 }

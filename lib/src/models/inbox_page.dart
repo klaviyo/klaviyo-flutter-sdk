@@ -3,7 +3,7 @@ import 'package:logging/logging.dart';
 import 'inbox_message.dart';
 
 /// One page of inbox messages, newest first.
-class InboxPage {
+final class InboxPage {
   static final Logger _logger = Logger('KlaviyoSDK');
 
   /// The messages on this page.
@@ -15,6 +15,7 @@ class InboxPage {
   /// one: its contents are the native SDKs' business and its format may change.
   final String? nextCursor;
 
+  /// Creates a page of [messages]. A null [nextCursor] means it is the last page.
   const InboxPage({required this.messages, this.nextCursor});
 
   /// Create a page from the bridge map the native layer sends.

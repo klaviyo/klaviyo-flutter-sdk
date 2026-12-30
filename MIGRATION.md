@@ -5,18 +5,24 @@ This guide covers migrating from the community
 official [`klaviyo_flutter_sdk`](https://pub.dev/packages/klaviyo_flutter_sdk)
 published by Klaviyo.
 
-The official SDK includes a backwards-compatibility layer that lets you migrate
-incrementally. You can start with a **minimal migration** (swap the dependency,
-change one import, get running) and then work through deprecation warnings at
-your own pace — or you can do a **full migration** in one pass.
+Versions 0.x of the official SDK include a backwards-compatibility layer that
+lets you migrate incrementally. You can start with a **minimal migration** (swap
+the dependency, change one import, get running) and then work through
+deprecation warnings at your own pace — or you can do a **full migration** in
+one pass.
 
-> **Compatibility note:** All deprecated bridge APIs will be removed in version
-> 2.0 of `klaviyo_flutter_sdk`. We recommend completing the full migration
-> before upgrading to 2.0.
+> **Compatibility note:** The `Klaviyo` bridge class (`Klaviyo.instance`) was
+> removed in version 1.0 of `klaviyo_flutter_sdk`, so the minimal migration
+> only works on 0.x. On 1.0 or later, do the [full migration](#full-migration).
+> 1.0 also removed the deprecated `KlaviyoProfile` parameters (`id`,
+> `address1`, `latitude` and the other flat location fields).
 
 ---
 
 ## Minimal Migration
+
+> Requires `klaviyo_flutter_sdk` 0.x. The bridge this relies on was removed in
+> 1.0.
 
 The goal here is to get your app compiling against the official SDK with the
 fewest possible code changes. You will see deprecation warnings — that's
@@ -86,8 +92,9 @@ If you aren't using push notifications, no native changes are needed.
 
 If you were calling `Klaviyo.instance.handlePush(message.data)` from a
 `FirebaseMessaging.onBackgroundMessage` handler, this call is now a no-op. The
-official SDK handles push processing automatically in the native layer. The
-bridge method still exists so your code compiles, but you can safely remove it.
+official SDK handles push processing automatically in the native layer. On 0.x
+the bridge method still exists so your code compiles, but you can safely remove
+it. On 1.0 it no longer exists, so remove it.
 
 ---
 
@@ -95,7 +102,7 @@ bridge method still exists so your code compiles, but you can safely remove it.
 
 This section walks through every API change from the community SDK to the
 official SDK. After completing these steps, your code will have zero deprecation
-warnings and be fully ready for version 2.0.
+warnings on 0.x and will compile against 1.0.
 
 ### Entry point
 
@@ -174,11 +181,10 @@ The official SDK also provides an automatic approach that doesn't require
 await KlaviyoSDK().registerForPushNotifications();
 
 // Listen for token events
-KlaviyoSDK().onPushNotification.listen((event) {
-  if (event['type'] == 'push_token_received') {
-    print('Push token received');
-  }
-});
+KlaviyoSDK().onPushToken.listen(
+  (token) => print('Push token received'),
+  onError: (Object error) => print('Push token error: $error'),
+);
 ```
 
 ### Push notification handling
@@ -344,8 +350,8 @@ await KlaviyoSDK().setProfileAttribute('plan', 'premium');
 ### `KlaviyoProfile` model
 
 The community SDK's `KlaviyoProfile` class differs from the official SDK in two
-ways. Both are handled by deprecated compatibility parameters, but here's how
-to do a clean migration:
+ways. On 0.x, deprecated compatibility parameters accept the old shape. 1.0
+removed them, so make these changes before upgrading:
 
 **`id` → `externalId`:**
 
@@ -383,8 +389,8 @@ final profile = KlaviyoProfile(
 
 > **Type change:** The community SDK stored `latitude` and `longitude` as
 > `String?` on `KlaviyoProfile`. The official SDK's `KlaviyoLocation` uses
-> `double?`. The deprecated compatibility parameters accept strings and parse
-> them internally, but the clean migration should use doubles directly.
+> `double?`. On 0.x the deprecated compatibility parameters accept strings and
+> parse them. On 1.0, pass doubles.
 
 ### Badge count
 
@@ -415,8 +421,8 @@ community SDK:
   integration support.
 - **Automatic push token registration:** `registerForPushNotifications()`
   without needing `firebase_messaging` as a dependency.
-- **Push event stream:** `onPushNotification` for token events, open events,
-  and errors.
+- **Typed push streams:** `onPushToken` for tokens and token errors,
+  `onPushOpened` for taps, and `onPushData` for push data.
 - **Logging toggle:** `setLoggingEnabled(bool)` turns native and Dart-side
   logging on or off.
 

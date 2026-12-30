@@ -10,7 +10,7 @@ import 'inbox_filters.dart';
 /// messages out unless it asks for them, a filter has no default: a call that
 /// changes many messages always says which ones. Build one with
 /// [InboxFilter.where], or use [InboxFilter.allMessages] for every message.
-class InboxFilter {
+final class InboxFilter {
   /// Whether read messages, unread messages, or both match.
   final InboxReadFilter readFilter;
 
@@ -21,6 +21,7 @@ class InboxFilter {
   /// [InboxMessageType.unknown]. An empty set matches nothing.
   final Set<InboxMessageType>? types;
 
+  /// Creates a filter. Null [types] matches every type.
   const InboxFilter({
     required this.readFilter,
     required this.archiveFilter,

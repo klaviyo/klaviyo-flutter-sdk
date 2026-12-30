@@ -48,7 +48,7 @@ sealed class InboxContent {
 }
 
 /// The content of a delivered push.
-class PushContent extends InboxContent {
+final class PushContent extends InboxContent {
   /// The full title, for a detail view. [InboxMessage.title] is the list
   /// row's and may be a preview.
   final String? title;
@@ -80,6 +80,7 @@ class PushContent extends InboxContent {
   /// Call [DateTime.toLocal] to render it in the device's time zone.
   final DateTime receivedAt;
 
+  /// Creates the content of a push message.
   const PushContent({
     this.title,
     this.body,
@@ -180,13 +181,14 @@ class PushContent extends InboxContent {
 ///
 /// The raw type string and its JSON are kept verbatim, so a host can still
 /// show or forward the message.
-class UnknownContent extends InboxContent {
+final class UnknownContent extends InboxContent {
   /// The type string exactly as the message carried it.
   final String rawType;
 
   /// The content's JSON, verbatim.
   final String json;
 
+  /// Creates content of a type this version doesn't know.
   const UnknownContent({required this.rawType, required this.json});
 
   @override
@@ -228,7 +230,7 @@ class UnknownContent extends InboxContent {
 }
 
 /// The media a push carried.
-class InboxMedia {
+final class InboxMedia {
   /// The media URL.
   final String url;
 
@@ -237,6 +239,7 @@ class InboxMedia {
   /// type such as `image/png`.
   final String? type;
 
+  /// Creates media at [url] with an optional [type].
   const InboxMedia({required this.url, this.type});
 
   /// Create media from its bridge map. Throws an [ArgumentError] when the URL
@@ -273,7 +276,7 @@ class InboxMedia {
 /// * iOS fills the four fields as the push set them.
 /// * Android gives the push's notification count, in [notificationCount], and
 ///   leaves the other fields null.
-class InboxBadge {
+final class InboxBadge {
   /// iOS only: the push's `aps.badge`.
   final int? apsBadge;
 
@@ -286,6 +289,7 @@ class InboxBadge {
   /// The push's `notification_count`. On Android this is the only field set.
   final int? notificationCount;
 
+  /// Creates badge instructions. Every field is optional.
   const InboxBadge({
     this.apsBadge,
     this.config,
