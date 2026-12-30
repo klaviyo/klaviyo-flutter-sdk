@@ -22,6 +22,7 @@ import 'models/inbox_message_state_change.dart';
 import 'models/inbox_page.dart';
 import 'services/background_push_data.dart';
 import 'services/klaviyo_native_wrapper.dart';
+import 'utils/log_setup_error.dart';
 import 'package:logging/logging.dart';
 
 import 'exceptions/klaviyo_exception.dart';
@@ -70,7 +71,15 @@ class KlaviyoSDK {
   ///
   /// Can be called multiple times to re-initialize with a different API key,
   /// matching native Android and iOS SDK behavior.
+  ///
+  /// If [apiKey] is empty or only whitespace, this logs an error and changes
+  /// nothing: an earlier key stays in effect and [isInitialized] keeps its value.
   Future<KlaviyoSDK> initialize({required String apiKey}) async {
+    if (apiKey.trim().isEmpty) {
+      logSetupError('Ignored initialize because the API key is blank');
+      return this;
+    }
+
     try {
       await _nativeWrapper.initialize(apiKey: apiKey);
 
