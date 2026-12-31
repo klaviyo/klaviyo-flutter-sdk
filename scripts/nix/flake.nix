@@ -20,6 +20,7 @@
         ];
 
         shellHook = ''
+          export LC_ALL=C.UTF-8
           if [ -d /nix/repos ]; then
             export KLAVIYO_TOOLS_DIR=/nix/mage/tools
             export GRADLE_USER_HOME=/nix/mage/gradle
