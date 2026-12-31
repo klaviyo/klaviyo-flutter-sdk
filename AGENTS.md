@@ -13,6 +13,9 @@ in-app messaging (forms), and geofencing.
 
 ## Common Commands
 
+On Linux x86_64, run build and test commands through the Nix dev shell from the repo root, e.g.
+`nix develop path:scripts/nix --command make check`.
+
 Builds go through the example app — there is no standalone build for the plugin itself.
 Use `--no-codesign` for iOS: `cd example && flutter build ios --no-codesign`
 
