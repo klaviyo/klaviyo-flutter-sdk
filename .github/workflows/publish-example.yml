@@ -441,12 +441,12 @@ jobs:
             echo "sdk_info=$(jq -r '"Flutter \(.sdkVersion)\(if .flutterSdkRef == .sdkVersion then "" else " · \(.flutterSdkRef)" end) | Android \(.androidSdkVersion)\(if .androidSdkRef == .androidSdkVersion then "" else " · \(.androidSdkRef)" end)"' example/build-info.json)"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'zulu'
           java-version: '17'
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -481,7 +481,7 @@ jobs:
             -storepass "$KEY_STORE_PASSWORD" -keypass "$KEY_PASSWORD" >/dev/null
           echo "Keystore opens and contains the '$ALIAS' alias"
 
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -633,7 +633,7 @@ jobs:
           echo "iOS SDK: $sdk_version"
           [[ "$sdk_version" == 27.* ]]
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version-file: klaviyo_flutter_sdk/.fvmrc
           cache: true
@@ -676,7 +676,7 @@ jobs:
             --build-name="$IOS_MARKETING_VERSION" --build-number=1 \
             --dart-define-from-file=build-info.json
 
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
@@ -837,7 +837,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
