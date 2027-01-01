@@ -1,0 +1,100 @@
+name: nix-check
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/nix/**'
+      - 'scripts/setup-linux.sh'
+      - '.github/workflows/nix-check.yml'
+      - '.fvmrc'
+  push:
+    branches:
+      - 'ci/nix-check/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix-check:
+    name: Nix dev shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: ''
+      ANDROID_SDK_ROOT: ''
+      ANDROID_NDK_HOME: ''
+      ANDROID_NDK_ROOT: ''
+      JAVA_HOME: ''
+      NIX_CONFIG: experimental-features = nix-command flakes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/lib/jvm /usr/share/dotnet /opt/ghc
+          df -h /
+
+      - name: Install Nix
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSfL https://nixos.org/nix/install -o "$RUNNER_TEMP/install-nix"
+          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+
+      - name: Enter the dev shell
+        run: nix develop path:scripts/nix -c bash -c 'test -z "${NIX_FLAKE_SHELLHOOK_FAILED:-}"'
+
+      - name: Check shell versions against the repo
+        shell: nix develop path:scripts/nix -c bash -euo pipefail {0}
+        run: |
+          want="$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)"
+          have="$(flutter --version --machine | sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')"
+          echo "flutter: .fvmrc $want, shell $have"
+          test "$want" = "$have"
+          java -version
+
+      - name: Lint and unit tests
+        run: nix develop path:scripts/nix -c make check
+
+      - name: Create placeholder Firebase config
+        run: |
+          cat > example/android/app/google-services.json << 'EOF'
+          {
+            "project_info": {
+              "project_number": "123456789000",
+              "project_id": "nix-check-placeholder",
+              "storage_bucket": "nix-check-placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789000:android:abc123def456ci",
+                  "android_client_info": {
+                    "package_name": "com.klaviyo.flutterexample"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyDummyKeyForCIBuildOnly1234567890123"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+      - name: Build Android APK
+        run: nix develop path:scripts/nix -c make build-android
