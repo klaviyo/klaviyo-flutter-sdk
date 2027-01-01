@@ -132,7 +132,7 @@ dependencies {
         "implementation"("com.github.klaviyo.klaviyo-android-sdk:forms-core:$klaviyoSdkVersion")
     }
 
-    "implementation"("com.google.firebase:firebase-messaging:24.1.0")
+    "implementation"("com.google.firebase:firebase-messaging:26.0.3")
 
     "testImplementation"("junit:junit:4.13.2")
     "testImplementation"("org.robolectric:robolectric:4.18.1")
